@@ -541,6 +541,10 @@ fun FileToolScreen(
                     bottomPadding = 14.dp,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
+                    onProperties = { node ->
+                        val parent = searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments
+                        onFileOperation(FileOperation.Properties, parent, listOf(node))
+                    },
                     onItemClick = { node -> handleItemClick(node) },
                     onItemLongClick = { node ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -559,6 +563,10 @@ fun FileToolScreen(
                     bottomPadding = 14.dp,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
+                    onProperties = { node ->
+                        val parent = searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments
+                        onFileOperation(FileOperation.Properties, parent, listOf(node))
+                    },
                     onItemClick = { node -> handleItemClick(node) },
                     onItemLongClick = { node ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1436,6 +1444,7 @@ private fun FileListContent(
     bottomPadding: Dp,
     highlightQuery: String = "",
     parentPathById: Map<String, String> = emptyMap(),
+    onProperties: (FileNode) -> Unit,
     onItemClick: (FileNode) -> Unit,
     onItemLongClick: (FileNode) -> Unit,
 ) {
@@ -1552,10 +1561,7 @@ private fun FileListContent(
                         modifier = Modifier.size(21.dp),
                     )
                 } else {
-                    ChevronRightSmallIcon(
-                        color = LeafGreenDarkColors.TextMuted,
-                        modifier = Modifier.size(14.dp),
-                    )
+                    PropertiesButton(node.name) { onProperties(node) }
                 }
             }
         }
@@ -1571,6 +1577,7 @@ private fun FileGridContent(
     bottomPadding: Dp,
     highlightQuery: String = "",
     parentPathById: Map<String, String> = emptyMap(),
+    onProperties: (FileNode) -> Unit,
     onItemClick: (FileNode) -> Unit,
     onItemLongClick: (FileNode) -> Unit,
 ) {
@@ -1621,7 +1628,7 @@ private fun FileGridContent(
                                         onClick = { onItemClick(node) },
                                         onLongClick = { onItemLongClick(node) },
                                     )
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
                                 verticalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Row(
@@ -1644,10 +1651,7 @@ private fun FileGridContent(
                                             modifier = Modifier.size(19.dp),
                                         )
                                     } else {
-                                        ChevronRightSmallIcon(
-                                            color = LeafGreenDarkColors.TextMuted,
-                                            modifier = Modifier.size(13.dp),
-                                        )
+                                        PropertiesButton(node.name) { onProperties(node) }
                                     }
                                 }
 
@@ -1871,12 +1875,13 @@ private fun FileSelectionBottomPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SelectionActionCard(
-                label = "属性",
-                enabled = availability.properties,
-                onClick = { onOperationClick(FileOperation.Properties) },
+                label = if (availability.extract) "解压" else "压缩",
+                enabled = availability.archive,
+                onClick = { onOperationClick(FileOperation.Archive) },
                 modifier = Modifier.weight(1f),
             ) { iconColor ->
-                OpInfoIcon(iconColor, Modifier.size(19.dp))
+                if (availability.extract) OpExtractIcon(iconColor, Modifier.size(19.dp))
+                else OpCompressIcon(iconColor, Modifier.size(19.dp))
             }
             SelectionActionCard(
                 label = "复制",
@@ -2173,5 +2178,16 @@ fun CreateFileEntryModal(
             onCancel = requestDismiss,
             onConfirm = { submit() },
         )
+    }
+}
+
+@Composable
+internal fun PropertiesButton(name: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).semantics { contentDescription = "$name 属性" }
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        OpInfoIcon(LeafGreenDarkColors.TextSecondary, Modifier.size(18.dp))
     }
 }

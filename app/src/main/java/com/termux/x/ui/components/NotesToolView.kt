@@ -171,6 +171,7 @@ fun NotesToolScreen(
     onRequestDeleteNotes: (List<NoteItem>) -> Unit,
     statusBarTopPadding: Dp,
     modifier: Modifier = Modifier,
+    onProperties: (NoteItem) -> Unit = {},
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
@@ -660,10 +661,7 @@ fun NotesToolScreen(
                         if (isSelectionMode) {
                             NoteSelectionCircle(selected = isSelected)
                         } else {
-                            ChevronRightSmallIcon(
-                                color = LeafGreenDarkColors.TextMuted,
-                                modifier = Modifier.size(14.dp),
-                            )
+                            PropertiesButton(note.name) { onProperties(note) }
                         }
                     }
                 }
@@ -721,7 +719,7 @@ fun NotesToolScreen(
                                                     }
                                                 },
                                             )
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
                                         verticalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Row(
@@ -742,10 +740,7 @@ fun NotesToolScreen(
                                             if (isSelectionMode) {
                                                 NoteSelectionCircle(selected = isSelected)
                                             } else {
-                                                ChevronRightSmallIcon(
-                                                    color = LeafGreenDarkColors.TextMuted,
-                                                    modifier = Modifier.size(13.dp),
-                                                )
+                                                PropertiesButton(note.name) { onProperties(note) }
                                             }
                                         }
 

@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class Document(val path: List<String>, val text: String)
-private enum class Panel { New, Groups, Assign, Rename, Delete, Properties, Copy, Move }
+private enum class Panel { New, Groups, Assign, Rename, Delete, Properties, Copy, Move, Archive, ArchiveTarget }
 
 @Composable
 private fun Workspace() {
@@ -115,6 +115,7 @@ private fun Workspace() {
     var document by remember { mutableStateOf<Document?>(null) }
     var settings by remember { mutableStateOf(prefs.editorSettings()) }
     var panel by remember { mutableStateOf<Panel?>(null) }
+    var archiveOutput by remember { mutableStateOf("") }
     var source by remember { mutableStateOf(emptyList<String>()) }
     var targets by remember { mutableStateOf(emptyList<FileNode>()) }
     var busy by remember { mutableStateOf(false) }
@@ -187,6 +188,13 @@ private fun Workspace() {
         action(next, notesRoot, entries.filter { it.name in names })
     }
     val dismiss = { panel = null }
+    fun saveArchive(destination: List<String>, name: String) {
+        val extract = FileRules.shouldExtract(targets)
+        dismiss()
+        runIo({ message(if (extract) "已解压" else "已压缩") }) {
+            storage.archive(source, targets, destination, name, extract)
+        }
+    }
     val names = entries.mapTo(mutableSetOf()) { it.name }
 
     if (home == null || (failure != null && relative.isEmpty() && section == FileToolSection.Directory)) {
@@ -207,7 +215,8 @@ private fun Workspace() {
             { notes, q -> storage.searchContent(notes, q) { message("有 $it 个文件无法搜索正文") } },
             { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
-            { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp
+            { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp,
+            onProperties = { noteAction(Panel.Properties, listOf(it)) },
         )
         if (failure != null) Text(failure!!, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
     } else {
@@ -272,13 +281,30 @@ private fun Workspace() {
             else FileRules.REAL_HOME_PATH + "/" + (source + node.name).joinToString("/")
             FilePropertiesSheet(node, absolute, onDismiss = dismiss)
         }
-        Panel.Copy, Panel.Move -> {
+        Panel.Archive -> ArchiveDialog(
+            targets, FileRules.isProjectStorageRoot(source), if (source == path) names else emptySet(),
+            onCurrent = { saveArchive(source, it) },
+            onChooseDirectory = { archiveOutput = it; panel = Panel.ArchiveTarget },
+            onDismiss = dismiss,
+        )
+        Panel.Copy, Panel.Move, Panel.ArchiveTarget -> {
             val move = panel == Panel.Move
+            val archive = panel == Panel.ArchiveTarget
+            val purpose = when {
+                move -> DirectoryPickerPurpose.Move
+                !archive -> DirectoryPickerPurpose.Copy
+                FileRules.shouldExtract(targets) -> DirectoryPickerPurpose.Extract
+                else -> DirectoryPickerPurpose.Compress
+            }
             TargetDirectoryPickerSheet(
-                if (move) DirectoryPickerPurpose.Move else DirectoryPickerPurpose.Copy, revision,
+                purpose, if (archive) archiveOutput else null, revision,
                 { withContext(Dispatchers.IO) { storage.list(it) } }, section, editing, systemRoot, ::system, source, targets,
                 onCreateFolderAt = { parent, name -> withContext(Dispatchers.IO) { storage.create(parent + name, true) } },
                 onConfirmTarget = { dest ->
+                    if (archive) {
+                        saveArchive(dest, archiveOutput)
+                        return@TargetDirectoryPickerSheet
+                    }
                     dismiss()
                     runIo({ message(if (move) "已移动" else "已复制") }) {
                         for (item in targets) {

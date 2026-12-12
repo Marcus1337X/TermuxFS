@@ -687,6 +687,7 @@ fun FileDeleteConfirmDialog(
 @Composable
 fun TargetDirectoryPickerSheet(
     purpose: DirectoryPickerPurpose,
+    outputName: String?,
     filesRevision: Int,
     loadDirectory: suspend (List<String>) -> List<FileNode>,
     initialSection: FileToolSection,
@@ -837,6 +838,7 @@ fun TargetDirectoryPickerSheet(
 
     val validationError = loadError ?: remember(
         purpose,
+        outputName,
         allEntriesInCurrent,
         sourceParentSegments,
         sourceNodes,
@@ -848,15 +850,20 @@ fun TargetDirectoryPickerSheet(
             sourceParentSegments = sourceParentSegments,
             sourceNodes = sourceNodes,
             targetSegments = currentSegments,
+            outputName = outputName,
         )
     }
     val canConfirm = !editing && validationError == null && !isExecuting && !isLoadingCurrent
 
     val actionHeaderRight = when (purpose) {
+        DirectoryPickerPurpose.Compress -> "保存压缩包"
+        DirectoryPickerPurpose.Extract -> "解压到指定目录"
         DirectoryPickerPurpose.Copy -> "复制 ${sourceNodes.size} 项"
         DirectoryPickerPurpose.Move -> "移动 ${sourceNodes.size} 项"
     }
     val confirmButtonText = when {
+        purpose == DirectoryPickerPurpose.Compress -> "确认压缩"
+        purpose == DirectoryPickerPurpose.Extract -> "确认解压"
         isExecuting && purpose == DirectoryPickerPurpose.Copy -> "复制中…"
         isExecuting && purpose == DirectoryPickerPurpose.Move -> "移动中…"
         purpose == DirectoryPickerPurpose.Copy -> "确认粘贴"
@@ -1349,5 +1356,69 @@ fun FileActionToastPill(
             ),
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+fun ArchiveDialog(
+    nodes: List<FileNode>,
+    inProjectRoot: Boolean,
+    existingNames: Set<String>,
+    onCurrent: (String) -> Unit,
+    onChooseDirectory: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val extract = FileRules.shouldExtract(nodes)
+    var name by remember { mutableStateOf(FileRules.defaultArchiveName(nodes)) }
+    val base = name.trim()
+    val output = if (extract || base.endsWith(".zip", true)) base else "$base.zip"
+    val error = FileRules.validateSingleEntryName(base)
+    val currentError = when {
+        inProjectRoot -> "请指定项目内或其他存储中的目录"
+        output in existingNames -> "当前目录存在同名项"
+        else -> null
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    AdaptiveBottomSheet(onDismiss = onDismiss, onBeforeDismiss = { keyboard?.hide() }) { close ->
+        SheetTitleHeader(
+            title = if (extract) "解压" else "压缩",
+            trailingText = if (extract) nodes.single().name else "已选 ${nodes.size} 项",
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.fillMaxWidth().height(UnifiedSheetTokens.InputHeight)
+                .clip(UnifiedSheetTokens.InputShape)
+                .background(LeafGreenDarkColors.InputBackground)
+                .border(1.dp, LeafGreenDarkColors.InputBorder, UnifiedSheetTokens.InputShape)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = name, onValueChange = { name = it }, singleLine = true,
+                modifier = Modifier.weight(1f),
+                textStyle = TextStyle(color = LeafGreenDarkColors.TextPrimary, fontSize = 15.sp),
+                cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
+            )
+            if (!extract && !base.endsWith(".zip", true)) {
+                Text(".zip", color = LeafGreenDarkColors.TextSecondary)
+            }
+        }
+        (error ?: currentError)?.let {
+            Text(it, Modifier.padding(top = 8.dp), color = UnifiedSheetTokens.DangerAccent, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        SheetSingleActionButton(
+            label = if (extract) "解压至当前目录" else "保存至当前目录",
+            enabled = error == null && currentError == null,
+            onClick = { keyboard?.hide(); onCurrent(output) },
+        )
+        Spacer(Modifier.height(10.dp))
+        SheetSingleActionButton(
+            label = if (extract) "解压至指定目录" else "保存至指定目录",
+            enabled = error == null,
+            onClick = { keyboard?.hide(); onChooseDirectory(output) },
+        )
+        Spacer(Modifier.height(10.dp))
+        SheetSingleActionButton(label = "取消", isPrimary = false, onClick = close)
     }
 }

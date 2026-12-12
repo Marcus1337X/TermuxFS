@@ -127,6 +127,7 @@ enum class FileEntryType {
 }
 
 enum class FileOperation {
+    Archive,
     Properties,
     Copy,
     Move,
@@ -135,13 +136,16 @@ enum class FileOperation {
 }
 
 enum class DirectoryPickerPurpose {
+    Compress,
+    Extract,
     Copy,
     Move,
 }
 
 @Immutable
 data class FileActionAvailability(
-    val properties: Boolean = false,
+    val archive: Boolean = false,
+    val extract: Boolean = false,
     val copy: Boolean = false,
     val move: Boolean = false,
     val rename: Boolean = false,
@@ -437,6 +441,20 @@ object FileRules {
     fun isFirstLevelProjectDir(parentHomeSegments: List<String>, node: FileNode): Boolean =
         isProjectStorageRoot(parentHomeSegments) && node.isDirectory
 
+    fun canExtract(name: String): Boolean =
+        name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("zip", "jar", "apk", "tar", "gz", "tgz")
+
+    fun shouldExtract(nodes: List<FileNode>): Boolean =
+        nodes.singleOrNull()?.let { !it.isDirectory && canExtract(it.name) } == true
+
+    fun defaultArchiveName(nodes: List<FileNode>): String {
+        val node = nodes.singleOrNull() ?: return "压缩包"
+        if (node.isDirectory) return node.name
+        if (node.name.endsWith(".tar.gz", true)) return node.name.dropLast(7).ifEmpty { "解压文件" }
+        val base = node.name.substringBeforeLast('.')
+        return base.ifEmpty { node.name + "_extracted" }
+    }
+
     fun computeActionAvailability(
         selectedNodes: List<FileNode>,
         parentHomeSegments: List<String>,
@@ -448,7 +466,8 @@ object FileRules {
         val hasProtectedRoot = selectedNodes.any { isProtectedProjectStorageDir(parentHomeSegments, it) }
 
         return FileActionAvailability(
-            properties = count == 1,
+            archive = !hasProtectedRoot,
+            extract = shouldExtract(selectedNodes),
             copy = !hasProtectedRoot,
             move = !hasFirstLevelProject && !hasProtectedRoot,
             rename = count == 1 && !hasProtectedRoot,
@@ -541,6 +560,7 @@ object FileRules {
         sourceParentSegments: List<String>,
         sourceNodes: List<FileNode>,
         targetSegments: List<String>,
+        outputName: String? = null,
     ): String? {
         if (sourceNodes.isEmpty()) return "未选择任何对象"
 
@@ -559,6 +579,10 @@ object FileRules {
                     return "不能操作到目录自身或其子目录"
                 }
             }
+        }
+
+        if (purpose == DirectoryPickerPurpose.Compress || purpose == DirectoryPickerPurpose.Extract) {
+            return if (targetEntries.any { it.name == outputName }) "目标目录存在同名项" else null
         }
 
         if (targetEntries.isNotEmpty()) {

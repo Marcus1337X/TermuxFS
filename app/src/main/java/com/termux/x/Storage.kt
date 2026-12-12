@@ -76,6 +76,16 @@ class Storage(context: Context, private val home: Uri?) {
         }
     }
 
+    internal fun binaryInput(path: List<String>) = access(path) {
+        check(OsConstants.S_ISREG(Os.fstat(it.fileDescriptor).st_mode)) { "无法读取特殊文件" }
+        ParcelFileDescriptor.AutoCloseInputStream(it.dup())
+    }
+
+    internal fun binaryOutput(path: List<String>) = access(path, write = true) {
+        check(OsConstants.S_ISREG(Os.fstat(it.fileDescriptor).st_mode)) { "无法写入特殊文件" }
+        ParcelFileDescriptor.AutoCloseOutputStream(it.dup())
+    }
+
     private fun checkDirectory(path: List<String>) {
         if (path.shared) {
             check(local(path).isDirectory) { "目录不存在" }
@@ -197,7 +207,7 @@ class Storage(context: Context, private val home: Uri?) {
             ?: throw IOException("${path.last()} 不存在")
     }
 
-    private fun remove(path: List<String>) {
+    internal fun remove(path: List<String>) {
         if (path.shared) Files.delete(local(path).toPath())
         else check(DocumentsContract.deleteDocument(resolver, uri(path))) { "删除 ${path.last()} 失败" }
     }
