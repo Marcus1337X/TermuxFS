@@ -161,17 +161,8 @@ fun FileToolScreen(
     val currentHomeSegments = remember(section, sectionPath) {
         FileRules.toHomeSegments(section, sectionPath)
     }
-    val excludeProjectStorage = section == FileToolSection.Directory && currentHomeSegments.isEmpty()
-    val currentEntries = remember(directoryEntries, excludeProjectStorage, sortOrder, typeFilter) {
-        val filtered = if (excludeProjectStorage || typeFilter != FileTypeFilter.All) {
-            directoryEntries.filter { node ->
-                !(excludeProjectStorage && node.name == FileRules.PROJECT_STORAGE_DIR_NAME) &&
-                    typeFilter.matches(node)
-            }
-        } else {
-            directoryEntries
-        }
-
+    val currentEntries = remember(directoryEntries, sortOrder, typeFilter) {
+        val filtered = if (typeFilter == FileTypeFilter.All) directoryEntries else directoryEntries.filter(typeFilter::matches)
         FileRules.sortNodes(filtered, sortOrder)
     }
     val searchInputs = arrayOf(

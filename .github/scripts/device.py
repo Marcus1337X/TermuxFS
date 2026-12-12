@@ -55,7 +55,7 @@ def termux(*args):
 try:
     adb("install", "termux.apk")
     adb("install", "TermuxFS.apk")
-    termux("mkdir", "-p", "files/home")
+    termux("mkdir", "-p", "files/home/storage", "files/home/work")
     package = "com.marcus1337x.termuxfs"
     shell("appops", "set", "--uid", package, "MANAGE_EXTERNAL_STORAGE", "allow")
     shell("am", "start", "-W", "-n", package + "/com.termux.x.MainActivity")
@@ -67,8 +67,11 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
+    find("work")
+    labels = {node.get("text") for node in ET.parse(out / "view.xml").iter("node")}
+    assert labels.isdisjoint({"storage", "editor-storage", "project-storage"})
     snapshot("files")
-    click("editor-storage")
+    click("work")
     find("上一级")
     snapshot("file-navigation")
     (out / "file-navigation.xml").write_bytes((out / "view.xml").read_bytes())

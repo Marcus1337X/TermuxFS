@@ -92,6 +92,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.termux.x.ui.model.DirectoryPickerPurpose
 import com.termux.x.ui.model.FileEntryType
 import com.termux.x.ui.model.FileNode
+import com.termux.x.visibleEntries
 import com.termux.x.ui.model.FileRules
 import com.termux.x.ui.model.FileToolSection
 import com.termux.x.ui.theme.LeafGreenDarkColors
@@ -825,10 +826,7 @@ fun TargetDirectoryPickerSheet(
     val loadError = listing?.exceptionOrNull()?.let { it.message ?: "无法读取目录" }
 
     val subDirectories = remember(allEntriesInCurrent, currentSegments) {
-        val isRoot = currentSegments.isEmpty()
-        allEntriesInCurrent.filter { node ->
-            node.isDirectory && !(isRoot && node.name == FileRules.PROJECT_STORAGE_DIR_NAME)
-        }
+        visibleEntries(currentSegments, allEntriesInCurrent).filter { it.isDirectory }
     }
     val displayPath = remember(currentSegments) {
         if (editing) "/editor-storage" else FileRules.toDisplayPath(currentSegments)

@@ -145,7 +145,7 @@ private fun Workspace() {
         try {
             entries = withContext(Dispatchers.IO) {
                 if (section != FileToolSection.SystemStorage && (path.isEmpty() || path == notesRoot || path == projectsRoot)) storage.initialize()
-                if (!editing && path == notesRoot) storage.list(path) else visibleEntries(path, storage.list(path))
+                visibleEntries(path, storage.list(path))
             }
         } catch (e: CancellationException) {
             throw e

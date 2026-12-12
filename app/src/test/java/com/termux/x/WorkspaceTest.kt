@@ -16,6 +16,16 @@ class WorkspaceTest {
         assertEquals(items, visibleEntries(emptyList(), items))
     }
 
+    @Test fun specialFoldersAreHiddenOnlyAtHome() {
+        val hidden = listOf("project-storage", "editor-storage", "storage").map { folder.copy(id = it, name = it) }
+        val ordinary = listOf(folder, file.copy(name = "storage"))
+        val items = hidden + ordinary
+        assertEquals(ordinary, visibleEntries(emptyList(), items))
+        assertEquals(items, visibleEntries(listOf("src"), items))
+        val shared = FileRules.toHomeSegments(FileToolSection.SystemStorage, emptyList())
+        assertEquals(items, visibleEntries(shared, items))
+    }
+
     @Test fun virtualPathsStayRelativeToTheirOwnRoot() {
         val roots = listOf("/home", "/sdcard", "/project-storage")
         FileToolSection.entries.forEachIndexed { i, section ->

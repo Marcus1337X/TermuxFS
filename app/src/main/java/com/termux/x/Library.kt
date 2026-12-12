@@ -7,9 +7,11 @@ import org.json.JSONObject
 import java.util.UUID
 
 val notesRoot = listOf("editor-storage")
-val projectsRoot = listOf("project-storage")
+val projectsRoot = listOf(FileRules.PROJECT_STORAGE_DIR_NAME)
+private val hiddenHomeDirectories = setOf(projectsRoot.single(), notesRoot.single(), "storage")
 
 fun visibleEntries(path: List<String>, nodes: List<FileNode>) = when (path) {
+    emptyList<String>() -> nodes.filterNot { it.isDirectory && it.name in hiddenHomeDirectories }
     projectsRoot -> nodes.filter { it.isDirectory }
     notesRoot -> nodes.filterNot { it.isDirectory }
     else -> nodes
