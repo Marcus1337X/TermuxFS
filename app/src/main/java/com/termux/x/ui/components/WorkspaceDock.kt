@@ -6,7 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,17 +31,30 @@ private fun DockRow(
     right: @Composable () -> Unit,
     center: @Composable () -> Unit,
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val gap = ((maxWidth - 248.dp) / 4).coerceIn(4.dp, 12.dp)
-        Row(
-            Modifier.widthIn(max = 344.dp).fillMaxWidth().padding(horizontal = gap),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) { left() }
-            Box(Modifier.width(152.dp)) { center() }
-            Box(Modifier.weight(1f)) { right() }
-        }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { left() }
+        Box(Modifier.weight(2f)) { center() }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { right() }
+    }
+}
+
+@Composable
+private fun DockItem(
+    label: String,
+    tint: Color,
+    modifier: Modifier,
+    icon: @Composable (Color, Modifier) -> Unit,
+) {
+    Column(
+        modifier.heightIn(min = 48.dp).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        icon(tint, Modifier.size(19.dp))
+        Text(
+            label, color = tint, fontWeight = FontWeight.Medium,
+            fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -53,31 +66,22 @@ internal fun DockAction(
     modifier: Modifier = Modifier,
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
-    Column(
-        modifier.fillMaxWidth().heightIn(min = 66.dp)
-            .tactileSurface(RoundedCornerShape(21.dp), Palette.FloatingButtonTop, Palette.FloatingButtonBottom)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-    ) {
-        icon(tint, Modifier.size(24.dp))
-        Text(label, color = tint, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    DockItem(label, tint, modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), icon)
 }
 
 @Composable
 internal fun DirectoryActions(onRoot: () -> Unit, onUp: () -> Unit) {
+    val button = Modifier.width(60.dp)
+        .tactileSurface(CircleShape, Palette.FloatingButtonTop, Palette.FloatingButtonBottom)
     DockRow(
         modifier = Modifier.padding(bottom = 6.dp),
         left = {
-            DockAction("根目录", Palette.TextPrimary, onRoot) { tint, size ->
+            DockAction("根目录", Palette.TextPrimary, onRoot, button) { tint, size ->
                 FileFolderIcon(tint, size)
             }
         },
         right = {
-            DockAction("上一级", Palette.TextPrimary, onUp) { tint, size ->
+            DockAction("上一级", Palette.TextPrimary, onUp, button) { tint, size ->
                 ReturnUpLevelIcon(tint, size)
             }
         },
@@ -93,8 +97,8 @@ internal fun GroupAction(name: String, onClick: () -> Unit) {
         Modifier.semantics { stateDescription = "当前分组，$name" },
     ) { tint, size ->
         Box(size) {
-            FileFolderIcon(tint.darken(0.4f), Modifier.size(20.dp).align(Alignment.TopEnd))
-            FileFolderIcon(tint, Modifier.size(20.dp).align(Alignment.BottomStart))
+            FileFolderIcon(tint.darken(0.4f), Modifier.size(16.dp).align(Alignment.TopEnd))
+            FileFolderIcon(tint, Modifier.size(16.dp).align(Alignment.BottomStart))
         }
     }
 }
@@ -107,7 +111,7 @@ internal fun WorkspaceDock(
     left: @Composable () -> Unit,
 ) {
     DockRow(
-        modifier = Modifier.padding(top = 8.dp, bottom = 18.dp),
+        modifier = Modifier.padding(top = 8.dp, bottom = 18.dp).recessedWell(CircleShape),
         left = left,
         right = {
             DockAction("新建", Palette.AccentBlue, onCreate) { tint, size ->
@@ -115,13 +119,16 @@ internal fun WorkspaceDock(
             }
         },
     ) {
-        val offset by animateDpAsState((active.ordinal * 48).dp, tween(160), label = "导航")
-        Box(Modifier.recessedWell(RoundedCornerShape(23.dp)).padding(4.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val tabWidth = maxWidth / ToolsSubTool.entries.size
+            val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
             Box(Modifier.matchParentSize()) {
-                Box(Modifier.offset(x = offset).width(48.dp).fillMaxHeight()
-                    .tactileSurface(RoundedCornerShape(19.dp), Palette.CapsuleSliderTop, Palette.CapsuleSliderBottom))
+                Box(
+                    Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(3.dp)
+                        .tactileSurface(CircleShape, Palette.CapsuleSliderTop, Palette.CapsuleSliderBottom)
+                )
             }
-            Row(Modifier.selectableGroup()) {
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
                 ToolsSubTool.entries.forEach { tool ->
                     val selected = active == tool
                     val tint = if (!selected) Palette.TextSecondary else when (tool) {
@@ -129,19 +136,15 @@ internal fun WorkspaceDock(
                         ToolsSubTool.Projects -> Palette.AccentPurple
                         ToolsSubTool.Notes -> Palette.AccentCyan
                     }
-                    Column(
-                        Modifier.width(48.dp).heightIn(min = 48.dp)
-                            .selectable(selected, role = Role.Tab, onClick = { onSelect(tool) }),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                    ) {
-                        val size = Modifier.size(19.dp)
+                    DockItem(
+                        tool.title, tint,
+                        Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onSelect(tool) }),
+                    ) { color, size ->
                         when (tool) {
-                            ToolsSubTool.Files -> FileFolderIcon(tint, size)
-                            ToolsSubTool.Projects -> ProjectFolderIcon(tint, size)
-                            ToolsSubTool.Notes -> EditToolIcon(tint, size)
+                            ToolsSubTool.Files -> FileFolderIcon(color, size)
+                            ToolsSubTool.Projects -> ProjectFolderIcon(color, size)
+                            ToolsSubTool.Notes -> EditToolIcon(color, size)
                         }
-                        Text(tool.title, color = tint, fontSize = 11.sp, maxLines = 1)
                     }
                 }
             }

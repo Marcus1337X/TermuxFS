@@ -468,7 +468,7 @@ fun FileToolScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         val showReturnActions = !isSelectionMode && sectionPath.isNotEmpty()
-        val listBottomPadding = if (showReturnActions) 82.dp else 14.dp
+        val listBottomPadding = if (showReturnActions) 64.dp else 14.dp
         val blankAreaInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
