@@ -64,9 +64,40 @@ internal fun DockAction(
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
-    DockItem(label, tint, modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), icon)
+    DockItem(
+        label, if (enabled) tint else UnifiedSheetTokens.DisabledText,
+        modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick), icon,
+    )
+}
+
+@Composable
+internal fun PickerActions(
+    canReturnRoot: Boolean,
+    canReturnUp: Boolean,
+    canCreate: Boolean,
+    onRoot: () -> Unit,
+    onUp: () -> Unit,
+    onCreate: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.width(216.dp)
+            .tactileSurface(CircleShape, Palette.FloatingButtonTop, Palette.FloatingButtonBottom),
+    ) {
+        val button = Modifier.weight(1f)
+        DockAction("根目录", Palette.TextPrimary, onRoot, button, canReturnRoot) { tint, size ->
+            FileFolderIcon(tint, size)
+        }
+        DockAction("上一级", Palette.TextPrimary, onUp, button, canReturnUp) { tint, size ->
+            ReturnUpLevelIcon(tint, size)
+        }
+        DockAction("新建", Palette.AccentBlue, onCreate, button, canCreate) { tint, size ->
+            PlusActionIcon(tint, size)
+        }
+    }
 }
 
 @Composable

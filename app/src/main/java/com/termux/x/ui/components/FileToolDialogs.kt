@@ -1076,40 +1076,27 @@ fun TargetDirectoryPickerSheet(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 10.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (validationError != null) {
-                            Text(
-                                text = validationError,
-                                style = TextStyle(
-                                    color = UnifiedSheetTokens.DangerAccent,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 16.sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                ),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    FileQuickNavIconRow(
-                        inSubDirectory = inSubDirectory,
-                        enabled = !editing && !isExecuting && loadError == null,
-                        onReturnRootClick = { currentSegments = storageRoot },
-                        onReturnUpClick = { if (parentSegments != null) currentSegments = parentSegments },
-                        onCreateClick = { showNewFolderDialog = true },
+                if (validationError != null) {
+                    Text(
+                        text = validationError,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp),
+                        color = UnifiedSheetTokens.DangerAccent,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+
+                PickerActions(
+                    canReturnRoot = !isExecuting && inSubDirectory,
+                    canReturnUp = !isExecuting && parentSegments != null,
+                    canCreate = !editing && !isExecuting && !isLoadingCurrent && loadError == null,
+                    onRoot = { currentSegments = storageRoot },
+                    onUp = { if (parentSegments != null) currentSegments = parentSegments },
+                    onCreate = { showNewFolderDialog = true },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 

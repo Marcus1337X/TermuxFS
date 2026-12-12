@@ -105,7 +105,6 @@ private val FileActionDisabledColor = LeafGreenDarkColors.TextSecondary.copy(alp
 private val FilePathBarBg = LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.62f)
 private val FileSelectionUncheckedDot = LeafGreenDarkColors.TextSecondary.copy(alpha = 0.50f)
 private val FileDeleteAccent = LeafGreenDarkColors.DangerAccent
-private val FileQuickActionSize = 44.dp
 
 @Composable
 fun FileToolScreen(
@@ -1774,91 +1773,6 @@ private fun FileNodeGlyph(
             color = LeafGreenDarkColors.AccentCyan,
             modifier = modifier,
         )
-    }
-}
-
-@Composable
-fun FileQuickNavIconRow(
-    inSubDirectory: Boolean,
-    onReturnRootClick: () -> Unit,
-    onReturnUpClick: () -> Unit,
-    onCreateClick: () -> Unit,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (inSubDirectory) {
-            FloatingIconActionButton(
-                contentDesc = "根目录",
-                enabled = enabled,
-                onClick = onReturnRootClick,
-            ) { iconColor ->
-                HomeHouseIcon(
-                    color = iconColor,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            FloatingIconActionButton(
-                contentDesc = "返回",
-                enabled = enabled,
-                onClick = onReturnUpClick,
-            ) { iconColor ->
-                ReturnUpLevelIcon(
-                    color = iconColor,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-        }
-
-        FloatingIconActionButton(
-            contentDesc = "新建",
-            enabled = enabled,
-            onClick = onCreateClick,
-        ) { iconColor ->
-            PlusActionIcon(
-                color = iconColor,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun FloatingIconActionButton(
-    contentDesc: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    icon: @Composable (Color) -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val topColor = if (enabled) LeafGreenDarkColors.FloatingButtonTop else UnifiedSheetTokens.DisabledBg
-    val bottomColor = if (enabled) LeafGreenDarkColors.FloatingButtonBottom else UnifiedSheetTokens.DisabledBg
-    val iconColor = if (enabled) LeafGreenDarkColors.TextPrimary else UnifiedSheetTokens.DisabledText
-
-    Box(
-        modifier = Modifier
-            .size(FileQuickActionSize)
-            .semantics { contentDescription = contentDesc }
-            .tactileSurface(
-                shape = CircleShape,
-                topColor = topColor,
-                bottomColor = bottomColor,
-                rimTopColor = if (enabled) Color.White.copy(alpha = 0.24f) else LeafGreenDarkColors.SpecularTopRim,
-                elevation = if (enabled) 7.dp else 0.dp,
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        icon(iconColor)
     }
 }
 
