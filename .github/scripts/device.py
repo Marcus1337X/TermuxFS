@@ -20,7 +20,7 @@ def snapshot(name):
     (out / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def find(*labels, tap=False):
+def find(*labels, tap=False, hold=False):
     for _ in range(6):
         sleep(0.7)
         raw = shell("uiautomator", "dump", "/sdcard/view.xml")
@@ -32,9 +32,13 @@ def find(*labels, tap=False):
         for node in nodes:
             attrs = node.attrib
             if any(attrs[key].casefold() in labels for key in ("text", "content-desc", "resource-id")):
-                if tap:
+                if tap or hold:
                     x, y, right, bottom = map(int, re.findall(r"\d+", attrs["bounds"]))
-                    shell("input", "tap", str((x + right) // 2), str((y + bottom) // 2))
+                    point = str((x + right) // 2), str((y + bottom) // 2)
+                    if hold:
+                        shell("input", "swipe", *point, *point, "850")
+                    else:
+                        shell("input", "tap", *point)
                 print("Found", labels, flush=True)
                 return
     raise AssertionError(labels)
@@ -96,6 +100,26 @@ try:
     click("src")
     click("根目录")
     find("/project-storage")
+    termux("touch", "files/home/probe.txt")
+    click("文件")
+    find("probe.txt", hold=True)
+    click("复制")
+    click("项目存储")
+    find("example")
+    snapshot("picker-projects")
+    click("example")
+    find("src")
+    snapshot("picker-example")
+    click("src")
+    find("无下级目录")
+    snapshot("picker-src")
+    (out / "picker.xml").write_bytes((out / "view.xml").read_bytes())
+    click("返回", "上一级")
+    find("src")
+    click("根目录")
+    find("example")
+    click("取消")
+    shell("input", "keyevent", "KEYCODE_BACK")
     click("编辑")
     find("分组")
     assert "hidden-folder" not in (out / "view.xml").read_text()
