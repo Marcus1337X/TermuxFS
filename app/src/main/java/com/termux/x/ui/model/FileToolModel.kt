@@ -391,9 +391,21 @@ object FileRules {
 
     private const val SYSTEM_STORAGE_SEGMENT = "\u0000"
 
-    fun pinnedLocations(section: FileToolSection, editing: Boolean): List<FileToolSection> {
-        val roots = listOf(FileToolSection.SystemStorage, FileToolSection.Directory, FileToolSection.Project)
-        return if (editing) roots else roots - section
+    fun pinnedLocations(
+        section: FileToolSection,
+        editing: Boolean,
+        systemRoot: Boolean,
+        atStart: Boolean,
+    ): List<FileToolSection> {
+        val home = FileToolSection.Directory
+        val phone = FileToolSection.SystemStorage
+        val projects = FileToolSection.Project
+        if (!atStart && section == projects) return emptyList()
+        if (editing || section == projects) {
+            val roots = if (systemRoot) listOf(home, phone) else listOf(phone, home)
+            return if (editing) roots + projects else roots
+        }
+        return if (section == home) listOf(phone, projects) else listOf(home, projects)
     }
 
     fun sectionOf(segments: List<String>): FileToolSection = when (segments.firstOrNull()) {

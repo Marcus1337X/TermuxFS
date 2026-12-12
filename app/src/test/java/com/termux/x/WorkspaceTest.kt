@@ -38,10 +38,14 @@ class WorkspaceTest {
         val home = FileToolSection.Directory
         val phone = FileToolSection.SystemStorage
         val projects = FileToolSection.Project
-        assertEquals(listOf(phone, projects), FileRules.pinnedLocations(home, false))
-        assertEquals(listOf(home, projects), FileRules.pinnedLocations(phone, false))
-        assertEquals(listOf(phone, home), FileRules.pinnedLocations(projects, false))
-        assertEquals(listOf(phone, home, projects), FileRules.pinnedLocations(home, true))
+        assertEquals(listOf(phone, projects), FileRules.pinnedLocations(home, false, false, true))
+        assertEquals(listOf(home, projects), FileRules.pinnedLocations(phone, false, true, true))
+        for (systemRoot in listOf(false, true)) {
+            val order = if (systemRoot) listOf(home, phone) else listOf(phone, home)
+            assertEquals(order, FileRules.pinnedLocations(projects, false, systemRoot, true))
+            assertEquals(order + projects, FileRules.pinnedLocations(home, true, systemRoot, true))
+            assertTrue(FileRules.pinnedLocations(projects, false, systemRoot, false).isEmpty())
+        }
     }
 
     @Test fun transferProtectsProjectRootAndDescendants() {

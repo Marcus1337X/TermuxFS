@@ -1,6 +1,10 @@
 package com.termux.x.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility as FadeVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -103,7 +107,6 @@ private val FilePathBarBg = LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.
 private val FileSelectionUncheckedDot = LeafGreenDarkColors.TextSecondary.copy(alpha = 0.50f)
 private val FileDeleteAccent = LeafGreenDarkColors.DangerAccent
 private val FileQuickActionSize = 44.dp
-private val FileQuickActionDockGap = 8.dp
 
 @Composable
 fun FileToolScreen(
@@ -465,7 +468,8 @@ fun FileToolScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        val listBottomPadding = if (isSelectionMode) 14.dp else if (sectionPath.isNotEmpty()) 118.dp else 68.dp
+        val showReturnActions = !isSelectionMode && sectionPath.isNotEmpty()
+        val listBottomPadding = if (showReturnActions) 82.dp else 14.dp
         val blankAreaInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
@@ -582,30 +586,13 @@ fun FileToolScreen(
                     },
                 )
             }
-            if (!isSelectionMode) {
-                if (section != FileToolSection.Project) {
-                    val system = section == FileToolSection.SystemStorage
-                    val tint = if (system) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.AccentAmber
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
-                            .tactileSurface(shape = CircleShape, elevation = 4.dp)
-                            .clip(CircleShape).clickable(onClick = onStorageSwitch)
-                            .padding(horizontal = 20.dp, vertical = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        if (system) SystemStorageIcon(tint, Modifier.size(19.dp))
-                        else HomeHouseIcon(tint, Modifier.size(19.dp))
-                        Text(section.title, color = tint, fontSize = 11.sp)
-                    }
-                }
-                FileQuickNavIconRow(
-                    inSubDirectory = sectionPath.isNotEmpty(),
-                    onReturnRootClick = { navigateToRoot() },
-                    onReturnUpClick = { navigateUp() },
-                    onCreateClick = { onRequestCreateEntry(isProjectRoot) },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = if (sectionPath.isNotEmpty() && section != FileToolSection.Project) 56.dp else 0.dp)
-                        .padding(end = 12.dp, bottom = FileQuickActionDockGap),
-                )
+            FadeVisibility(
+                visible = showReturnActions,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(tween(140)),
+                exit = fadeOut(tween(100)),
+            ) {
+                DirectoryActions(::navigateToRoot, ::navigateUp)
             }
         }
 
@@ -625,11 +612,21 @@ fun FileToolScreen(
                 },
             )
         } else {
-            ToolsShortcutDock(
-                activeSubTool = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
-                onSelectSubTool = onSelectSubTool,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
-            )
+            WorkspaceDock(
+                active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
+                onSelect = onSelectSubTool,
+                onCreate = { onRequestCreateEntry(isProjectRoot) },
+            ) {
+                when (section) {
+                    FileToolSection.Directory -> DockAction("应用", LeafGreenDarkColors.AccentAmber, onStorageSwitch) { tint, size ->
+                        HomeHouseIcon(tint, size)
+                    }
+                    FileToolSection.SystemStorage -> DockAction("系统", LeafGreenDarkColors.AccentBlue, onStorageSwitch) { tint, size ->
+                        SystemStorageIcon(tint, size)
+                    }
+                    FileToolSection.Project -> Unit
+                }
+            }
         }
     }
 }

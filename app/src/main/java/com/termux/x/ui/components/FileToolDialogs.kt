@@ -690,6 +690,7 @@ fun TargetDirectoryPickerSheet(
     loadDirectory: suspend (List<String>) -> List<FileNode>,
     initialSection: FileToolSection,
     fromEditor: Boolean,
+    systemRoot: Boolean,
     openSystemStorage: (onGranted: () -> Unit) -> Unit,
     sourceParentSegments: List<String>,
     sourceNodes: List<FileNode>,
@@ -832,7 +833,9 @@ fun TargetDirectoryPickerSheet(
     val displayPath = remember(currentSegments) {
         if (editing) "/editor-storage" else FileRules.toDisplayPath(currentSegments)
     }
-    val pinnedLocations = if (inSubDirectory) emptyList() else FileRules.pinnedLocations(section, editing)
+    val pinnedLocations = if (inSubDirectory) emptyList() else FileRules.pinnedLocations(
+        section, editing, systemRoot, atStart = currentSegments == initialRoot,
+    )
 
     val validationError = loadError ?: remember(
         purpose,

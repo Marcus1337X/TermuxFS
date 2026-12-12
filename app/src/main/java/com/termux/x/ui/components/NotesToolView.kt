@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -148,106 +147,6 @@ internal fun buildSearchHighlightedName(
             }
             cursor = matchIndex + needle.length
         }
-    }
-}
-
-@Composable
-fun ToolsShortcutDock(
-    activeSubTool: ToolsSubTool,
-    onSelectSubTool: (ToolsSubTool) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val trackShape = remember { RoundedCornerShape(15.dp) }
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .recessedWell(shape = trackShape)
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            ToolDockSegmentItem(
-                label = ToolsSubTool.Files.title,
-                selected = activeSubTool == ToolsSubTool.Files,
-                onClick = { onSelectSubTool(ToolsSubTool.Files) },
-            ) { selected ->
-                FileFolderIcon(
-                    color = if (selected) LeafGreenDarkColors.AccentAmber else LeafGreenDarkColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            ToolDockSegmentItem(
-                label = ToolsSubTool.Projects.title,
-                selected = activeSubTool == ToolsSubTool.Projects,
-                onClick = { onSelectSubTool(ToolsSubTool.Projects) },
-            ) { selected ->
-                ProjectFolderIcon(
-                    color = if (selected) LeafGreenDarkColors.AccentPurple else LeafGreenDarkColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            ToolDockSegmentItem(
-                label = ToolsSubTool.Notes.title,
-                selected = activeSubTool == ToolsSubTool.Notes,
-                onClick = { onSelectSubTool(ToolsSubTool.Notes) },
-            ) { selected ->
-                EditToolIcon(
-                    color = if (selected) LeafGreenDarkColors.AccentCyan else LeafGreenDarkColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ToolDockSegmentItem(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: @Composable (Boolean) -> Unit,
-) {
-    val shape = remember { RoundedCornerShape(11.dp) }
-    val interaction = remember { MutableInteractionSource() }
-    val textColor = if (selected) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.TextMuted
-
-    Row(
-        modifier = Modifier
-            .height(38.dp)
-            .then(
-                if (selected) {
-                    Modifier.tactileSurface(
-                        shape = shape,
-                        topColor = LeafGreenDarkColors.CapsuleSliderTop,
-                        bottomColor = LeafGreenDarkColors.SurfaceContainer,
-                        elevation = 4.dp,
-                    )
-                } else {
-                    Modifier.clip(shape)
-                },
-            )
-            .clickable(interaction, null, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        icon(selected)
-        Text(
-            text = label,
-            style = TextStyle(
-                color = textColor,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-        )
     }
 }
 
@@ -920,47 +819,8 @@ fun NotesToolScreen(
         }
 
         if (!isSelectionMode) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.widthIn(max = 180.dp).clip(CircleShape)
-                            .background(LeafGreenDarkColors.AccentAmber.copy(alpha = 0.14f))
-                            .clickable(onClick = onRequestOpenGroups)
-                            .padding(horizontal = 15.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FileFolderIcon(LeafGreenDarkColors.AccentAmber, Modifier.size(18.dp))
-                        Text(
-                            text = storeState.currentGroupName(),
-                            color = LeafGreenDarkColors.AccentAmber,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    FileQuickNavIconRow(
-                        inSubDirectory = false,
-                        onReturnRootClick = {},
-                        onReturnUpClick = {},
-                        onCreateClick = onRequestCreateNote,
-                    )
-                }
-
-                ToolsShortcutDock(
-                    activeSubTool = ToolsSubTool.Notes,
-                    onSelectSubTool = onSelectSubTool,
-                )
+            WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote) {
+                GroupAction(storeState.currentGroupName(), onRequestOpenGroups)
             }
         } else {
             NotesSelectionBottomPanel(

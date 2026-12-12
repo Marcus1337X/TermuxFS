@@ -276,7 +276,7 @@ private fun Workspace() {
             val move = panel == Panel.Move
             TargetDirectoryPickerSheet(
                 if (move) DirectoryPickerPurpose.Move else DirectoryPickerPurpose.Copy, revision,
-                { withContext(Dispatchers.IO) { storage.list(it) } }, section, editing, ::system, source, targets,
+                { withContext(Dispatchers.IO) { storage.list(it) } }, section, editing, systemRoot, ::system, source, targets,
                 onCreateFolderAt = { parent, name -> withContext(Dispatchers.IO) { storage.create(parent + name, true) } },
                 onConfirmTarget = { dest ->
                     dismiss()
