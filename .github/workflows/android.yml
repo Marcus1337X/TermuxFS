@@ -2,6 +2,7 @@ name: Android
 on:
   push:
     branches: [main]
+    paths-ignore: ["README.md", ".github/scripts/**", ".github/workflows/device.yml"]
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,0 +1,37 @@
+name: Android 12 device
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Android workflow run ID
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build }}
+          name: TermuxFS
+      - name: Prepare emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          curl -fLsS --retry 3 -o termux.apk 'https://github.com/termux/termux-app/releases/download/v0.118.3/termux-app_v0.118.3%2Bgithub-debug_x86_64.apk'
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          arch: x86_64
+          profile: pixel_4
+          disable-animations: true
+          script: python3 .github/scripts/device.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-results
+          path: results/

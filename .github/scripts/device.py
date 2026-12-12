@@ -1,0 +1,85 @@
+from pathlib import Path
+from subprocess import check_output
+from time import sleep
+import re
+import xml.etree.ElementTree as ET
+
+out = Path("results")
+out.mkdir()
+
+
+def adb(*args):
+    return check_output(["adb", *args])
+
+
+def shell(*args):
+    return adb("shell", *args).decode().strip()
+
+
+def snapshot(name):
+    (out / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def find(*labels, tap=False):
+    for _ in range(6):
+        sleep(0.7)
+        raw = shell("uiautomator", "dump", "/sdcard/view.xml")
+        if "dumped" not in raw:
+            continue
+        xml = shell("cat", "/sdcard/view.xml")
+        (out / "view.xml").write_text(xml)
+        nodes = ET.fromstring(xml).iter("node")
+        for node in nodes:
+            attrs = node.attrib
+            if any(attrs[key].casefold() in labels for key in ("text", "content-desc", "resource-id")):
+                if tap:
+                    x, y, right, bottom = map(int, re.findall(r"\d+", attrs["bounds"]))
+                    shell("input", "tap", str((x + right) // 2), str((y + bottom) // 2))
+                print("Found", labels, flush=True)
+                return
+    raise AssertionError(labels)
+
+
+def click(*labels):
+    find(*labels, tap=True)
+
+
+def termux(*args):
+    return shell("run-as", "com.termux", *args)
+
+
+try:
+    adb("install", "termux.apk")
+    adb("install", "TermuxFS.apk")
+    termux("mkdir", "-p", "files/home")
+    package = "com.marcus1337x.termuxfs"
+    shell("am", "start", "-W", "-n", package + "/com.termux.x.MainActivity")
+    click("授权 termux 主目录")
+    click("show roots", "show navigation drawer", "open navigation drawer")
+    click("termux")
+    click("use this folder")
+    click("allow", "android:id/button1")
+    find("/home")
+    assert "editor-storage" in termux("ls", "files/home")
+    assert "project-storage" in termux("ls", "files/home")
+    snapshot("files")
+    click("项目")
+    find("/project-storage")
+    snapshot("projects")
+    click("编辑")
+    find("全部")
+    snapshot("notes")
+    click("新建")
+    find("创建")
+    shell("input", "text", "sample.txt")
+    click("创建")
+    find("sample.txt")
+    shell("input", "tap", "220", "330")
+    sleep(1)
+    shell("input", "text", "hello")
+    sleep(4)
+    snapshot("editor")
+    assert termux("cat", "files/home/editor-storage/sample.txt") == "hello"
+finally:
+    snapshot("last")
+    (out / "logcat.txt").write_bytes(adb("logcat", "-d", "-t", "1200"))
