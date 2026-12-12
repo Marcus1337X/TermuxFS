@@ -1,0 +1,125 @@
+package com.termux.x
+
+import android.content.SharedPreferences
+import com.termux.x.ui.model.*
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.util.UUID
+
+val notesRoot = listOf("editor-storage")
+val projectsRoot = listOf("project-storage")
+
+fun visibleEntries(path: List<String>, nodes: List<FileNode>) = when (path) {
+    projectsRoot -> nodes.filter { it.isDirectory }
+    notesRoot -> nodes.filterNot { it.isDirectory }
+    else -> nodes
+}
+
+class Library(private val prefs: SharedPreferences) {
+    private val names = JSONObject(prefs.getString("groups", "{}")!!)
+    private val membership = JSONObject(prefs.getString("membership", "{}")!!)
+
+    fun snapshot(files: List<FileNode>, group: String, sort: EntrySortOrder) = NotesStoreState(
+        groups = names.keys().asSequence().map { NoteGroup(it, names.getString(it)) }.toList(),
+        notes = files.map {
+            NoteItem(it.id, it.name, membership.optString(it.name), sizeBytes = it.sizeBytes, modifiedAtMs = it.modifiedAtMs)
+        },
+        selectedGroupId = group, sortOrder = sort
+    )
+
+    private fun commit() {
+        prefs.edit().putString("groups", names.toString()).putString("membership", membership.toString()).apply()
+    }
+
+    fun nameGroup(name: String, id: String = UUID.randomUUID().toString()) {
+        names.put(id, name)
+        commit()
+    }
+
+    fun removeGroup(id: String) {
+        names.remove(id)
+        membership.keys().asSequence().filter { membership.getString(it) == id }.toList().forEach { membership.remove(it) }
+        commit()
+    }
+
+    fun assign(files: List<String>, group: String) {
+        files.forEach {
+            if (group == NoteGroup.ALL_ID || group.isEmpty()) membership.remove(it)
+            else membership.put(it, group)
+        }
+        commit()
+    }
+
+    fun rename(old: String, new: String) {
+        val group = membership.remove(old)
+        membership.put(new, group)
+        commit()
+    }
+}
+
+suspend fun Storage.search(
+    path: List<String>, section: FileToolSection, query: String,
+    scope: FileSearchScope, exclude: FileSearchExcludeMode, filter: FileTypeFilter
+) = withContext(Dispatchers.IO) {
+    val matches = mutableListOf<FileSearchHit>()
+    val pending = ArrayDeque<List<String>>()
+    pending.add(if (scope == FileSearchScope.Global) FileRules.toHomeSegments(section, emptyList()) else path)
+    val needle = query.trim().lowercase()
+    var inaccessible = 0
+    while (pending.isNotEmpty()) {
+        ensureActive()
+        val parent = pending.removeFirst()
+        val children = try {
+            visibleEntries(parent, list(parent))
+        } catch (e: Exception) {
+            if (parent == path) throw e
+            inaccessible++
+            continue
+        }
+        for (node in children) {
+            if (node.isDirectory && parent.size < 32) pending.add(parent + node.name)
+            if (!filter.matches(node) || (node.isDirectory && exclude == FileSearchExcludeMode.ExcludeDirectories) ||
+                (!node.isDirectory && exclude == FileSearchExcludeMode.ExcludeFiles)) continue
+            val score = FileRules.computeSearchMatchScore(node.name, node.isDirectory, needle, parent.size)
+            if (score >= 0) matches.add(FileSearchHit(
+                node.copy(id = (parent + node.name).joinToString("/")), parent, FileRules.toDisplayPath(parent), score
+            ))
+        }
+    }
+    if (inaccessible > 0 && matches.isEmpty()) error("未找到匹配项，$inaccessible 个目录无法读取")
+    matches.sortedWith(FileRules.SEARCH_HIT_COMPARATOR)
+}
+
+fun SharedPreferences.editorSettings() = EditorPreferences(
+    fontSizeSp = getFloat("fontSizeSp", 12f),
+    lineHeightMultiplier = getFloat("lineHeightMultiplier", 1.35f),
+    tabSize = getInt("tabSize", 2),
+    softTab = getBoolean("softTab", true),
+    showLineNumbers = getBoolean("showLineNumbers", true),
+    wordWrap = getBoolean("wordWrap", true),
+    autoIndent = getBoolean("autoIndent", true),
+    autoCloseBrackets = getBoolean("autoCloseBrackets", true),
+    autoCloseTags = getBoolean("autoCloseTags", true),
+    wordCompletion = getBoolean("wordCompletion", true),
+    codeFolding = getBoolean("codeFolding", true),
+    rainbowBrackets = getBoolean("rainbowBrackets", true),
+    autosaveDelayMs = getLong("autosaveDelayMs", 2000L),
+)
+
+fun SharedPreferences.saveEditor(value: EditorPreferences) {
+    edit()
+        .putFloat("fontSizeSp", value.fontSizeSp)
+        .putFloat("lineHeightMultiplier", value.lineHeightMultiplier)
+        .putInt("tabSize", value.tabSize)
+        .putBoolean("softTab", value.softTab)
+        .putBoolean("showLineNumbers", value.showLineNumbers)
+        .putBoolean("wordWrap", value.wordWrap)
+        .putBoolean("autoIndent", value.autoIndent)
+        .putBoolean("autoCloseBrackets", value.autoCloseBrackets)
+        .putBoolean("autoCloseTags", value.autoCloseTags)
+        .putBoolean("wordCompletion", value.wordCompletion)
+        .putBoolean("codeFolding", value.codeFolding)
+        .putBoolean("rainbowBrackets", value.rainbowBrackets)
+        .putLong("autosaveDelayMs", value.autosaveDelayMs)
+        .apply()
+}

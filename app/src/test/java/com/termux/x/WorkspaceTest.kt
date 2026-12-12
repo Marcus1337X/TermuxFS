@@ -1,0 +1,43 @@
+package com.termux.x
+
+import com.termux.x.ui.model.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class WorkspaceTest {
+    private val file = FileNode("a", "a.txt", FileEntryType.File)
+    private val folder = FileNode("b", "b", FileEntryType.Folder)
+
+    @Test fun rootsAreDistinctFromOrdinaryFolders() {
+        val items = listOf(file, folder)
+        assertEquals(listOf(folder), visibleEntries(projectsRoot, items))
+        assertEquals(listOf(file), visibleEntries(notesRoot, items))
+        assertEquals(items, visibleEntries(projectsRoot + "b", items))
+        assertEquals(items, visibleEntries(emptyList(), items))
+    }
+
+    @Test fun virtualPathsStayRelativeToTheirOwnRoot() {
+        val roots = listOf("/home", "/sdcard", "/project-storage")
+        FileToolSection.entries.forEachIndexed { i, section ->
+            val path = FileRules.toHomeSegments(section, listOf("src", "a"))
+            assertEquals(section, FileRules.sectionOf(path))
+            assertEquals(roots[i] + "/src/a", FileRules.toDisplayPath(path))
+        }
+    }
+
+    @Test fun groupFilterAndExtensionCanBeCombined() {
+        val a = NoteItem("a", "a.txt", "work")
+        val b = NoteItem("b", "b.md")
+        val state = NotesStoreState(notes = listOf(a, b), selectedGroupId = "work")
+        assertEquals(listOf(a), state.filteredAndSortedNotes(""))
+        assertTrue(state.filteredAndSortedNotes("", EditExtensionFilter("md")).isEmpty())
+        assertEquals(listOf(b), state.copy(selectedGroupId = "").filteredAndSortedNotes(""))
+    }
+
+    @Test fun transferProtectsProjectRootAndDescendants() {
+        for (dest in listOf(projectsRoot, listOf("b", "src"))) {
+            assertNotNull(FileRules.validateTransferTargetEntries(DirectoryPickerPurpose.Move,
+                emptyList(), emptyList(), listOf(folder), dest))
+        }
+    }
+}

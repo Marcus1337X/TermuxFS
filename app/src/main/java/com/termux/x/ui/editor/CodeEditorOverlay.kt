@@ -151,7 +151,7 @@ fun CodeEditorOverlay(
     onEditorPrefsChange: (EditorPreferences) -> Unit = {},
     onRequestShowImeWindowMode: () -> Unit,
     onLockImeHidden: () -> Unit,
-    onSave: (String) -> Unit,
+    onSave: suspend (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val language = remember(fileName) { CodeLanguageDetector.detect(fileName) }
@@ -331,11 +331,28 @@ fun CodeEditorOverlay(
         redoAvailable = undoManager.canRedo
     }
 
-    fun performSave(silent: Boolean = false) {
-        if (!isDirty) return
-        onSave(canonicalFullText())
-        savedVersion = docVersion
-        if (!silent) showToast("已保存")
+    val saveLock = remember(documentId) { kotlinx.coroutines.sync.Mutex() }
+    fun performSave(silent: Boolean = false, leave: Boolean = false) {
+        val version = docVersion
+        val text = canonicalFullText()
+        coroutineScope.launch {
+            saveLock.lock()
+            try {
+                if (version > savedVersion) {
+                    onSave(text)
+                    savedVersion = version
+                    if (!silent) showToast("已保存")
+                }
+                if (leave && docVersion == version) {
+                    onLockImeHidden()
+                    onClose()
+                }
+            } catch (e: Exception) {
+                showToast(e.message ?: "保存失败")
+            } finally {
+                saveLock.unlock()
+            }
+        }
     }
 
     val latestPerformSave by rememberUpdatedState(newValue = { performSave(silent = true) })
@@ -1154,10 +1171,8 @@ fun CodeEditorOverlay(
                         onClose()
                     },
                     onConfirm = {
-                        performSave(silent = true)
                         showUnsavedConfirm = false
-                        onLockImeHidden()
-                        onClose()
+                        performSave(silent = true, leave = true)
                     },
                 )
                 Spacer(modifier = Modifier.height(10.dp))

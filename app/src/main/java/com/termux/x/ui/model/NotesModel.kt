@@ -94,9 +94,9 @@ data class NoteItem(
     val name: String,
     val groupId: String = NoteGroup.UNGROUPED_ID,
     val content: String = "",
+    val sizeBytes: Long = computeUtf8ByteLength(content),
     val modifiedAtMs: Long = System.currentTimeMillis(),
 ) {
-    val sizeBytes: Long = computeUtf8ByteLength(content)
 
     val sizeText: String
         get() = formatFileSize(sizeBytes)
@@ -125,7 +125,7 @@ data class EditorPreferences(
     val wordCompletion: Boolean = true,
     val codeFolding: Boolean = true,
     val rainbowBrackets: Boolean = true,
-    val autosaveDelayMs: Long = 0L,
+    val autosaveDelayMs: Long = 2000L,
 ) {
     fun indentString(): String = if (softTab) " ".repeat(tabSize.coerceIn(1, 8)) else "\t"
 }
@@ -138,13 +138,13 @@ data class NotesStoreState(
     val sortOrder: EntrySortOrder = EntrySortOrder.NewestFirst,
     val editorPrefs: EditorPreferences = EditorPreferences(),
 ) {
-    fun visibleGroups(): List<NoteGroup> = listOf(NoteGroup.AllGroup) + groups
+    fun visibleGroups(): List<NoteGroup> = listOf(NoteGroup.AllGroup, NoteGroup("", "未分组", false)) + groups
 
     fun currentGroupName(): String =
         if (selectedGroupId == NoteGroup.ALL_ID) {
             NoteGroup.AllGroup.name
         } else {
-            groups.firstOrNull { it.id == selectedGroupId }?.name ?: NoteGroup.AllGroup.name
+            visibleGroups().firstOrNull { it.id == selectedGroupId }?.name ?: NoteGroup.AllGroup.name
         }
 
     fun countForGroup(groupId: String): Int =

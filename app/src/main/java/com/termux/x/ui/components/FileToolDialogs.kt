@@ -693,17 +693,19 @@ fun TargetDirectoryPickerSheet(
     sourceParentSegments: List<String>,
     sourceNodes: List<FileNode>,
     archiveFileName: String? = null,
-    onCreateFolderAt: (targetSegments: List<String>, folderName: String) -> Unit,
+    onCreateFolderAt: suspend (targetSegments: List<String>, folderName: String) -> Unit,
     onConfirmTarget: (targetSegments: List<String>) -> Unit,
     onRequestShowImeWindowMode: () -> Unit,
     onLockImeHidden: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initialRoot = remember(initialSection) { FileRules.toHomeSegments(initialSection, emptyList()) }
+    val initialRoot = if (sourceParentSegments == listOf("editor-storage")) sourceParentSegments
+        else FileRules.toHomeSegments(initialSection, emptyList())
     var currentSegments by remember(initialRoot) { mutableStateOf(initialRoot) }
     val section = FileRules.sectionOf(currentSegments)
     val storageRoot = remember(section) { FileRules.toHomeSegments(section, emptyList()) }
-    val inSubDirectory = currentSegments != storageRoot
+    val editing = currentSegments == listOf("editor-storage")
+    val inSubDirectory = !editing && currentSegments != storageRoot
     val parentSegments = when {
         inSubDirectory -> currentSegments.dropLast(1)
         currentSegments != initialRoot -> initialRoot
@@ -810,7 +812,7 @@ fun TargetDirectoryPickerSheet(
     var listing by remember(currentSegments, filesRevision) { mutableStateOf<Result<List<FileNode>>?>(null) }
     LaunchedEffect(currentSegments, filesRevision) {
         listing = try {
-            Result.success(loadDirectory(currentSegments))
+            Result.success(if (editing) emptyList() else loadDirectory(currentSegments))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -828,9 +830,10 @@ fun TargetDirectoryPickerSheet(
         }
     }
     val displayPath = remember(currentSegments) {
-        FileRules.toDisplayPath(currentSegments)
+        if (editing) "/editor-storage" else FileRules.toDisplayPath(currentSegments)
     }
-    val pinnedLocations = if (inSubDirectory) emptyList() else when (section) {
+    val pinnedLocations = if (editing) listOf(FileToolSection.SystemStorage, FileToolSection.Directory, FileToolSection.Project)
+    else if (inSubDirectory) emptyList() else when (section) {
         FileToolSection.Directory -> listOf(FileToolSection.SystemStorage, FileToolSection.Project)
         FileToolSection.SystemStorage -> listOf(FileToolSection.Directory, FileToolSection.Project)
         FileToolSection.Project -> listOf(FileToolSection.SystemStorage, FileToolSection.Directory)
@@ -853,7 +856,7 @@ fun TargetDirectoryPickerSheet(
             archiveFileName = archiveFileName,
         )
     }
-    val canConfirm = validationError == null && !isExecuting && !isLoadingCurrent
+    val canConfirm = !editing && validationError == null && !isExecuting && !isLoadingCurrent
 
     val actionHeaderRight = when (purpose) {
         DirectoryPickerPurpose.Copy -> "复制 ${sourceNodes.size} 项"
@@ -1111,7 +1114,7 @@ fun TargetDirectoryPickerSheet(
 
                     FileQuickNavIconRow(
                         inSubDirectory = inSubDirectory,
-                        enabled = !isExecuting && loadError == null,
+                        enabled = !editing && !isExecuting && loadError == null,
                         onReturnRootClick = { currentSegments = storageRoot },
                         onReturnUpClick = { if (parentSegments != null) currentSegments = parentSegments },
                         onCreateClick = { showNewFolderDialog = true },
@@ -1154,12 +1157,22 @@ fun TargetDirectoryPickerSheet(
                     onLockImeHidden()
                 },
                 onConfirm = { newFolderName ->
-                    onCreateFolderAt(currentSegments, newFolderName)
-                    currentSegments = currentSegments + newFolderName
                     showNewFolderDialog = false
                     onLockImeHidden()
-                    localToast = "已新建目录"
-                    localToastVersion++
+                    isExecuting = true
+                    coroutineScope.launch {
+                        try {
+                            onCreateFolderAt(currentSegments, newFolderName)
+                            currentSegments = currentSegments + newFolderName
+                            localToast = "已新建目录"
+                        } catch (e: Exception) {
+                            localToast = e.message ?: "创建失败"
+                        } finally {
+                            isExecuting = false
+                            localToastVersion++
+                        }
+                    }
+
                 },
             )
         }

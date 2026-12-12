@@ -1,0 +1,260 @@
+package com.termux.x
+
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.system.Os
+import android.system.OsConstants
+import com.termux.x.ui.model.FileEntryType
+import com.termux.x.ui.model.FileNode
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+
+class Storage(context: Context, private val home: Uri?) {
+    companion object {
+        private const val LIMIT = 4 * 1024 * 1024
+        private const val ROOT = "/data/data/com.termux/files/home"
+
+        fun isHome(uri: Uri): Boolean =
+            uri.authority == "com.termux.documents" && DocumentsContract.isTreeUri(uri) &&
+                DocumentsContract.getTreeDocumentId(uri) in setOf(ROOT, "/data/user/0/com.termux/files/home")
+    }
+
+    private val resolver = context.contentResolver
+    private val tree get() = checkNotNull(home?.takeIf { isHome(it) }) { "请先授权 Termux 主目录" }
+    private val List<String>.shared get() = firstOrNull() == "\u0000"
+    private val resolvedHome by lazy {
+        resolver.openFileDescriptor(uri(emptyList()), "r")?.use { Os.readlink("/proc/self/fd/${it.fd}") }
+            ?: throw IOException("无法访问 Termux 主目录")
+    }
+
+    private fun validate(name: String) {
+        require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\u0000' !in name) {
+            "无效的文件名"
+        }
+    }
+
+    private fun local(path: List<String>): File {
+        check(Environment.isExternalStorageManager()) { "请授权所有文件访问权限" }
+        return path.drop(1).fold(Environment.getExternalStorageDirectory()) { parent, name ->
+            validate(name)
+            File(parent, name).also {
+                check(!Files.isSymbolicLink(it.toPath())) { "无法操作符号链接 $name" }
+            }
+        }
+    }
+
+    private fun id(path: List<String>): String {
+        path.forEach(::validate)
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        return if (path.isEmpty()) root else root + "/" + path.joinToString("/")
+    }
+
+    private fun uri(path: List<String>) = DocumentsContract.buildDocumentUriUsingTree(tree, id(path))
+
+    private inline fun <T> access(path: List<String>, write: Boolean = false, block: (ParcelFileDescriptor) -> T): T {
+        val descriptor = if (path.shared) {
+            val file = local(path)
+            check(file.isFile) { "不是普通文件" }
+            ParcelFileDescriptor.open(file, if (write) ParcelFileDescriptor.MODE_READ_WRITE else ParcelFileDescriptor.MODE_READ_ONLY)
+        } else {
+            resolver.openFileDescriptor(uri(path), if (write) "rw" else "r")
+                ?: throw IOException("无法打开 ${path.lastOrNull()}")
+        }
+        return descriptor.use {
+            if (!path.shared) {
+                val actual = Os.readlink("/proc/self/fd/${it.fd}")
+                check(actual == resolvedHome + "/" + path.joinToString("/")) { "无法操作符号链接 ${path.lastOrNull()}" }
+            }
+            block(it)
+        }
+    }
+
+    private fun checkDirectory(path: List<String>) {
+        if (path.shared) {
+            check(local(path).isDirectory) { "目录不存在" }
+        } else if (path.isNotEmpty()) {
+            access(path) {}
+        }
+    }
+
+    fun initialize() {
+        val entries = list(emptyList())
+        for (name in listOf("project-storage", "editor-storage")) {
+            val entry = entries.find { it.name == name }
+            if (entry == null) create(listOf(name), true)
+            else check(entry.isDirectory) { "$name 已被同名文件占用" }
+        }
+    }
+
+    fun list(path: List<String>): List<FileNode> {
+        fun node(name: String, folder: Boolean, size: Long, modified: Long): FileNode {
+            validate(name)
+            val type = when {
+                !folder -> FileEntryType.File
+                path == listOf("project-storage") -> FileEntryType.ProjectFolder
+                else -> FileEntryType.Folder
+            }
+            return FileNode(
+                id = name, name = name, type = type, sizeBytes = if (folder) 0 else size,
+                modifiedAtMs = modified, permissions = "未知", childrenUnlisted = folder
+            )
+        }
+        if (path.shared) {
+            val files = local(path).listFiles() ?: throw IOException("无法读取目录")
+            return files.map { node(it.name, it.isDirectory, it.length(), it.lastModified()) }
+        }
+        checkDirectory(path)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id(path))
+        val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
+        val cursor = resolver.query(children, columns, null, null, null) ?: throw IOException("无法读取 Termux 目录")
+        return cursor.use {
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(node(cursor.getString(0), cursor.getString(1) == Document.MIME_TYPE_DIR,
+                        cursor.getLong(2), cursor.getLong(3)))
+                }
+            }
+        }
+    }
+
+    private fun bytes(descriptor: ParcelFileDescriptor): ByteArray {
+        val stat = Os.fstat(descriptor.fileDescriptor)
+        check(OsConstants.S_ISREG(stat.st_mode)) { "不是普通文件" }
+        check(stat.st_size in 0L..LIMIT.toLong()) { "仅支持编辑 4 MiB 以内的文件" }
+        val buffer = ByteArray(stat.st_size.toInt())
+        val input = FileInputStream(descriptor.fileDescriptor)
+        var offset = 0
+        while (offset < buffer.size) {
+            val size = input.read(buffer, offset, buffer.size - offset)
+            if (size < 0) throw IOException("读取时文件发生变化")
+            offset += size
+        }
+        check(input.read() == -1) { "读取时文件发生变化" }
+        return buffer
+    }
+
+    fun read(path: List<String>): String = access(path) {
+        val data = bytes(it)
+        check(0.toByte() !in data) { "无法编辑二进制文件" }
+        data.decodeToString(throwOnInvalidSequence = true)
+    }
+
+    fun write(path: List<String>, text: String) {
+        val data = text.toByteArray()
+        check(data.size <= LIMIT) { "仅支持编辑 4 MiB 以内的文件" }
+        access(path, write = true) {
+            val previous = bytes(it)
+            val output = FileOutputStream(it.fileDescriptor)
+            fun replace(content: ByteArray) {
+                output.channel.position(0)
+                output.write(content)
+                output.channel.truncate(content.size.toLong())
+                output.fd.sync()
+            }
+            try {
+                replace(data)
+            } catch (failure: IOException) {
+                try {
+                    replace(previous)
+                } catch (rollback: IOException) {
+                    failure.addSuppressed(rollback)
+                }
+                throw failure
+            }
+        }
+    }
+
+    fun create(path: List<String>, folder: Boolean) {
+        val name = path.last()
+        validate(name)
+        if (path.shared) {
+            val target = local(path).toPath()
+            if (folder) Files.createDirectory(target) else Files.createFile(target)
+            return
+        }
+        val parent = path.dropLast(1)
+        checkDirectory(parent)
+        val mime = if (folder) Document.MIME_TYPE_DIR else "application/octet-stream"
+        val result = DocumentsContract.createDocument(resolver, uri(parent), mime, name)
+            ?: throw IOException("无法创建 $name")
+        if (DocumentsContract.getDocumentId(result) != id(path)) {
+            check(DocumentsContract.deleteDocument(resolver, result)) { "创建冲突，无法撤销" }
+            error("$name 已存在")
+        }
+    }
+
+    private fun entry(path: List<String>): FileNode {
+        validate(path.last())
+        return list(path.dropLast(1)).firstOrNull { it.name == path.last() }
+            ?: throw IOException("${path.last()} 不存在")
+    }
+
+    private fun remove(path: List<String>) {
+        if (path.shared) Files.delete(local(path).toPath())
+        else check(DocumentsContract.deleteDocument(resolver, uri(path))) { "删除 ${path.last()} 失败" }
+    }
+
+    private fun deleteTree(path: List<String>, folder: Boolean) {
+        if (folder) list(path).forEach { deleteTree(path + it.name, it.isDirectory) }
+        remove(path)
+    }
+
+    fun delete(path: List<String>) = deleteTree(path, entry(path).isDirectory)
+
+    fun rename(path: List<String>, name: String) {
+        validate(name)
+        if (path.last() != name) copyOrMove(path, path.dropLast(1) + name, true)
+    }
+
+    fun transfer(path: List<String>, dest: List<String>, move: Boolean) =
+        copyOrMove(path, dest + path.last(), move)
+
+    private fun copyOrMove(path: List<String>, target: List<String>, move: Boolean) {
+        val source = entry(path)
+        val nested = target.size >= path.size && path.indices.all { path[it].equals(target[it], ignoreCase = path.shared) }
+        require(!nested) { "不能复制或移动到自身或子目录" }
+        if (move && path.shared && target.shared) {
+            Files.move(local(path).toPath(), local(target).toPath())
+            return
+        }
+        val originals = mutableListOf<List<String>>()
+        val created = mutableListOf<List<String>>()
+        fun copy(from: List<String>, to: List<String>, folder: Boolean) {
+            create(to, folder)
+            created.add(to)
+            if (folder) {
+                list(from).forEach { copy(from + it.name, to + it.name, it.isDirectory) }
+            } else {
+                access(from) { input ->
+                    check(OsConstants.S_ISREG(Os.fstat(input.fileDescriptor).st_mode)) { "无法复制特殊文件" }
+                    access(to, write = true) { output ->
+                        FileInputStream(input.fileDescriptor).copyTo(FileOutputStream(output.fileDescriptor))
+                        output.fileDescriptor.sync()
+                    }
+                }
+            }
+            if (move) originals.add(from)
+        }
+        try {
+            copy(path, target, source.isDirectory)
+        } catch (failure: Exception) {
+            for (item in created.asReversed()) {
+                try {
+                    remove(item)
+                } catch (cleanup: Exception) {
+                    failure.addSuppressed(cleanup)
+                }
+            }
+            throw failure
+        }
+        originals.forEach(::remove)
+    }
+}

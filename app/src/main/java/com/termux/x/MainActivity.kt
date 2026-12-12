@@ -1,0 +1,301 @@
+package com.termux.x
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.*
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.termux.x.ui.components.*
+import com.termux.x.ui.editor.CodeEditorOverlay
+import com.termux.x.ui.model.*
+import com.termux.x.ui.theme.*
+import kotlinx.coroutines.*
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            TermuxXTheme {
+                Box(Modifier.fillMaxSize().background(LeafGreenDarkColors.TerminalBackground).safeDrawingPadding()) {
+                    Workspace()
+                }
+            }
+        }
+    }
+}
+
+private data class Document(val path: List<String>, val text: String)
+private enum class Panel { New, Groups, Assign, Rename, Delete, Properties, Copy, Move }
+
+@Composable
+private fun Workspace() {
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    val prefs = remember { context.getSharedPreferences("workspace", 0) }
+    val library = remember { Library(prefs) }
+    fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    var home by remember {
+        mutableStateOf(resolver.persistedUriPermissions.firstOrNull {
+            it.isReadPermission && it.isWritePermission && Storage.isHome(it.uri)
+        }?.uri)
+    }
+    var revision by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        revision++
+        onPauseOrDispose {}
+    }
+    val authorize = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            if (Storage.isHome(uri)) {
+                try {
+                    resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    home = uri
+                    revision++
+                } catch (e: SecurityException) {
+                    message(e.message ?: "无法保存访问权限")
+                }
+            } else message("请选择 Termux 的 HOME 根目录")
+        }
+    }
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val shared = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Environment.isExternalStorageManager()) pending?.invoke() else message("未获得共享存储权限")
+        pending = null
+    }
+    fun system(action: () -> Unit) {
+        if (Environment.isExternalStorageManager()) action() else {
+            pending = action
+            shared.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName)))
+        }
+    }
+
+    val storage = remember(home) { Storage(context, home) }
+    var tab by remember { mutableStateOf(ToolsSubTool.Files) }
+    var systemRoot by remember { mutableStateOf(false) }
+    val editing = tab == ToolsSubTool.Notes
+    val section = when {
+        tab == ToolsSubTool.Projects -> FileToolSection.Project
+        tab == ToolsSubTool.Files && systemRoot -> FileToolSection.SystemStorage
+        else -> FileToolSection.Directory
+    }
+    val paths = remember { mutableStateMapOf<FileToolSection, List<String>>() }
+    val relative = paths[section].orEmpty()
+    val path = if (editing) notesRoot else FileRules.toHomeSegments(section, relative)
+    var sort by remember(tab, section) {
+        mutableStateOf(EntrySortOrder.valueOf(prefs.getString("sort-$tab-$section", "NewestFirst")!!))
+    }
+    fun order(value: EntrySortOrder) {
+        sort = value
+        prefs.edit().putString("sort-$tab-$section", value.name).apply()
+    }
+    var group by remember { mutableStateOf(NoteGroup.ALL_ID) }
+    var filter by remember(section) { mutableStateOf(FileTypeFilter.All) }
+    var extension by remember { mutableStateOf(EditExtensionFilter.All) }
+    var selected by remember(tab, path) { mutableStateOf(emptySet<String>()) }
+    var entries by remember(path) { mutableStateOf(emptyList<FileNode>()) }
+    var loading by remember(path) { mutableStateOf(true) }
+    var failure by remember(path) { mutableStateOf<String?>(null) }
+    var document by remember { mutableStateOf<Document?>(null) }
+    var settings by remember { mutableStateOf(prefs.editorSettings()) }
+    var panel by remember { mutableStateOf<Panel?>(null) }
+    var source by remember { mutableStateOf(emptyList<String>()) }
+    var targets by remember { mutableStateOf(emptyList<FileNode>()) }
+    var busy by remember { mutableStateOf(false) }
+    val jobs = rememberCoroutineScope()
+    fun runIo(done: () -> Unit = {}, work: () -> Unit) {
+        if (busy) return
+        busy = true
+        jobs.launch {
+            try {
+                withContext(Dispatchers.IO) { work() }
+                done()
+                selected = emptySet()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message(e.message ?: "操作失败")
+            } finally {
+                busy = false
+                revision++
+            }
+        }
+    }
+
+    LaunchedEffect(storage, path, revision) {
+        if (home == null && section != FileToolSection.SystemStorage) return@LaunchedEffect
+        loading = true
+        failure = null
+        try {
+            entries = withContext(Dispatchers.IO) {
+                if (section != FileToolSection.SystemStorage && (path.isEmpty() || path == notesRoot || path == projectsRoot)) storage.initialize()
+                visibleEntries(path, storage.list(path))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            entries = emptyList()
+            failure = e.message ?: "无法读取目录"
+        } finally {
+            loading = false
+        }
+    }
+
+    fun switchTab(next: ToolsSubTool) {
+        if (next == tab) paths[section] = emptyList()
+        tab = next
+    }
+    fun switchRoot() {
+        if (systemRoot) {
+            systemRoot = false
+            paths[FileToolSection.Directory] = emptyList()
+        } else system {
+            systemRoot = true
+            paths[FileToolSection.SystemStorage] = emptyList()
+        }
+    }
+    fun open(file: List<String>) {
+        var text = ""
+        runIo({ document = Document(file, text) }) { text = storage.read(file) }
+    }
+    fun action(next: Panel, parent: List<String>, nodes: List<FileNode>) {
+        source = parent
+        targets = nodes
+        panel = next
+    }
+    val state = remember(entries, group, sort, revision) { library.snapshot(entries, group, sort) }
+    fun noteAction(next: Panel, notes: List<NoteItem>) {
+        val names = notes.map { it.name }.toSet()
+        action(next, notesRoot, entries.filter { it.name in names })
+    }
+    val dismiss = { panel = null }
+    val names = entries.mapTo(mutableSetOf()) { it.name }
+
+    if (home == null || (failure != null && relative.isEmpty() && section == FileToolSection.Directory)) {
+        Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            HomeHouseIcon(LeafGreenDarkColors.AccentAmber, Modifier.size(56.dp))
+            Spacer(Modifier.height(20.dp))
+            Text("TermuxFS", style = MaterialTheme.typography.headlineMedium, color = LeafGreenDarkColors.TextPrimary)
+            Text(failure ?: "请从系统文件选择器的侧栏打开 Termux，选择 HOME 根目录并允许读写。", Modifier.padding(vertical = 20.dp), color = LeafGreenDarkColors.TextSecondary)
+            Button(onClick = { authorize.launch(null) }) { Text("授权 Termux 主目录") }
+        }
+        return
+    }
+
+    BackHandler(selected.isNotEmpty()) { selected = emptySet() }
+    if (editing) {
+        NotesToolScreen(
+            state, extension, selected, { selected = it }, ::switchTab, ::order, { extension = it }, {},
+            { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
+            { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
+            { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp
+        )
+        if (failure != null) Text(failure!!, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+    } else {
+        FileToolScreen(
+            section, revision, entries, loading, failure, storage::search, relative, sort, filter, selected,
+            ::switchRoot, { paths[section] = it },
+            { paths[section] = if (section == FileToolSection.Directory) it else it.drop(1) },
+            {}, ::order, { filter = it }, { selected = it }, ::switchTab,
+            { parent, node -> open(parent + node.name) }, { panel = Panel.New },
+            { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp
+        )
+    }
+
+    when (panel) {
+        Panel.New -> if (editing) {
+            CreateNoteSheet(names, {}, dismiss) { name ->
+                dismiss()
+                val file = notesRoot + name
+                runIo({
+                    library.assign(listOf(name), group)
+                    document = Document(file, "")
+                }) { storage.create(file, false) }
+            }
+        } else CreateFileEntryModal(path == projectsRoot, names, {}, dismiss) { name, type ->
+            dismiss()
+            runIo { storage.create(path + name, type != FileEntryType.File) }
+        }
+        Panel.Groups -> NotesGroupManagerSheet(
+            state, { group = it; dismiss() },
+            { library.nameGroup(it); revision++ },
+            { id, name -> library.nameGroup(name, id); revision++ },
+            { id, _ ->
+                library.removeGroup(id)
+                if (group == id) group = NoteGroup.ALL_ID
+                revision++
+            }, {}, {}, dismiss
+        )
+        Panel.Assign -> MoveNotesGroupSheet(state.groups, targets.size, { id ->
+            library.assign(targets.map { it.name }, id)
+            selected = emptySet()
+            revision++
+            dismiss()
+        }, dismiss)
+        Panel.Rename -> FileRenameDialog(targets.single(), if (source == path) names else emptySet(), {}, dismiss) { name ->
+            dismiss()
+            val old = targets.single().name
+            runIo({ if (source == notesRoot) library.rename(old, name) }) { storage.rename(source + old, name) }
+        }
+        Panel.Delete -> FileDeleteConfirmDialog(targets, null, dismiss) {
+            dismiss()
+            runIo {
+                for (item in targets) {
+                    storage.delete(source + item.name)
+                    if (source == notesRoot) withLibraryRemoval(library, item.name)
+                }
+            }
+        }
+        Panel.Properties -> {
+            val node = targets.single()
+            val absolute = if (source.firstOrNull() == "\u0000")
+                Environment.getExternalStorageDirectory().path + "/" + (source.drop(1) + node.name).joinToString("/")
+            else FileRules.REAL_HOME_PATH + "/" + (source + node.name).joinToString("/")
+            FilePropertiesSheet(node, absolute, onDismiss = dismiss)
+        }
+        Panel.Copy, Panel.Move -> {
+            val move = panel == Panel.Move
+            TargetDirectoryPickerSheet(
+                if (move) DirectoryPickerPurpose.Move else DirectoryPickerPurpose.Copy, revision,
+                { withContext(Dispatchers.IO) { storage.list(it) } }, section, ::system, source, targets,
+                onCreateFolderAt = { parent, name -> withContext(Dispatchers.IO) { storage.create(parent + name, true) } },
+                onConfirmTarget = { dest ->
+                    dismiss()
+                    runIo({ message(if (move) "已移动" else "已复制") }) {
+                        for (item in targets) {
+                            storage.transfer(source + item.name, dest, move)
+                            if (move && source == notesRoot) withLibraryRemoval(library, item.name)
+                        }
+                    }
+                },
+                onRequestShowImeWindowMode = {}, onLockImeHidden = {}, onDismiss = dismiss
+            )
+        }
+        null -> Unit
+    }
+    if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
+    document?.let { file ->
+        CodeEditorOverlay(file.path.joinToString("/"), file.path.last(), file.text, settings,
+            { settings = it; prefs.saveEditor(it) }, {}, {},
+            { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
+            { document = null; revision++ })
+    }
+}
+
+private fun withLibraryRemoval(library: Library, name: String) {
+    library.assign(listOf(name), "")
+}

@@ -174,7 +174,7 @@ fun FileToolScreen(
             directoryEntries
         }
 
-        if (sortOrder == EntrySortOrder.NewestFirst) filtered else FileRules.sortNodes(filtered, sortOrder)
+        FileRules.sortNodes(filtered, sortOrder)
     }
     val searchInputs = arrayOf(
         filesRevision, currentHomeSegments, section, searchQuery, effectiveSearchScope, searchExcludeMode, typeFilter,

@@ -468,7 +468,7 @@ object FileRules {
         homeSegments.size == 1 && homeSegments[0] == PROJECT_STORAGE_DIR_NAME
 
     fun isProtectedProjectStorageDir(parentHomeSegments: List<String>, node: FileNode): Boolean =
-        parentHomeSegments.isEmpty() && node.isDirectory && node.name == PROJECT_STORAGE_DIR_NAME
+        parentHomeSegments.isEmpty() && node.isDirectory && node.name in setOf(PROJECT_STORAGE_DIR_NAME, "editor-storage")
 
     fun isFirstLevelProjectDir(parentHomeSegments: List<String>, node: FileNode): Boolean =
         isProjectStorageRoot(parentHomeSegments) && node.isDirectory
