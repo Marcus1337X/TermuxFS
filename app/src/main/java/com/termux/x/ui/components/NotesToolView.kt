@@ -262,6 +262,7 @@ fun NotesToolScreen(
     onChangeSortOrder: (EntrySortOrder) -> Unit,
     onChangeExtensionFilter: (EditExtensionFilter) -> Unit,
     onRequestShowImeWindowMode: () -> Unit,
+    onSearchContent: suspend (List<NoteItem>, String) -> Set<String>,
     onOpenNote: (NoteItem) -> Unit,
     onRequestCreateNote: () -> Unit,
     onRequestOpenGroups: () -> Unit,
@@ -287,7 +288,20 @@ fun NotesToolScreen(
         keyboardController?.hide()
     }
 
+    var contentMatches by remember(searchQuery, storeState.notes) { mutableStateOf(emptySet<String>()) }
+    val toastContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(searchQuery, storeState.notes) {
+        if (searchQuery.isBlank()) return@LaunchedEffect
+        delay(300)
+        try {
+            contentMatches = onSearchContent(storeState.notes, searchQuery.trim())
+        } catch (e: java.io.IOException) {
+            android.widget.Toast.makeText(toastContext, e.message, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val displayedNotes = remember(
+        contentMatches,
         storeState.notes,
         storeState.selectedGroupId,
         storeState.sortOrder,
@@ -295,7 +309,7 @@ fun NotesToolScreen(
         extensionFilter,
         searchScope,
     ) {
-        storeState.filteredAndSortedNotes(searchQuery, extensionFilter, searchScope)
+        storeState.filteredAndSortedNotes(searchQuery, extensionFilter, searchScope, contentMatches)
     }
 
     val groupNameMap = remember(storeState.groups) {
@@ -917,30 +931,24 @@ fun NotesToolScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                val groupTapInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 170.dp)
-                        .clip(CircleShape)
-                        .background(LeafGreenDarkColors.AccentAmber.copy(alpha = 0.16f))
-                        .clickable(groupTapInteraction, null) {
-                            if (!isSelectionMode) onRequestOpenGroups()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        text = storeState.currentGroupName(),
-                        style = TextStyle(
+                    Row(
+                        modifier = Modifier.widthIn(max = 180.dp).clip(CircleShape)
+                            .background(LeafGreenDarkColors.AccentAmber.copy(alpha = 0.14f))
+                            .clickable(onClick = onRequestOpenGroups)
+                            .padding(horizontal = 15.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FileFolderIcon(LeafGreenDarkColors.AccentAmber, Modifier.size(18.dp))
+                        Text(
+                            text = storeState.currentGroupName(),
                             color = LeafGreenDarkColors.AccentAmber,
-                            fontFamily = LeafGreenDarkColors.UiFontFamily,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     FileQuickNavIconRow(
                         inSubDirectory = false,
                         onReturnRootClick = {},
@@ -1925,141 +1933,6 @@ fun CreateNoteSheet(
 }
 
 @Composable
-fun RenameNoteSheet(
-    note: NoteItem,
-    siblingNames: Set<String>,
-    onRequestShowImeWindowMode: () -> Unit,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    val initialSel = remember(note.id, note.name) {
-        val dot = note.name.lastIndexOf('.')
-        if (dot > 0) TextRange(0, dot) else TextRange(0, note.name.length)
-    }
-    var fieldValue by remember(note.id) { mutableStateOf(TextFieldValue(note.name, initialSel)) }
-    var attemptedSubmit by remember(note.id) { mutableStateOf(false) }
-
-    val raw = fieldValue.text.trim()
-    val unchanged = raw == note.name
-    val missingSuffix = raw.isNotEmpty() && !unchanged && !FileRules.hasValidFileExtension(raw)
-    val immediateErr = remember(raw, unchanged, siblingNames) {
-        if (raw.isEmpty() || unchanged) {
-            null
-        } else {
-            val baseErr = FileRules.validateSingleEntryName(raw)
-            when {
-                baseErr != null -> baseErr
-                raw in siblingNames -> "名称已存在"
-                else -> null
-            }
-        }
-    }
-    val errorMsg = immediateErr ?: if (attemptedSubmit && missingSuffix) "名称必须带有后缀" else null
-    val canConfirm = raw.isNotEmpty() && !unchanged && immediateErr == null && !(attemptedSubmit && missingSuffix)
-
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    val view = LocalView.current
-
-    LaunchedEffect(Unit) {
-        onRequestShowImeWindowMode()
-        runCatching { focusRequester.requestFocus() }
-        withFrameNanos { }
-        keyboardController?.show()
-        ViewCompat.getWindowInsetsController(view)?.show(WindowInsetsCompat.Type.ime())
-    }
-
-    fun hideIme() {
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
-    }
-
-    fun submit() {
-        if (raw.isEmpty() || unchanged || immediateErr != null) return
-        if (missingSuffix) {
-            attemptedSubmit = true
-            return
-        }
-        hideIme()
-        onConfirm(raw)
-    }
-
-    AdaptiveBottomSheet(
-        onDismiss = onDismiss,
-        onBeforeDismiss = ::hideIme,
-    ) { requestDismiss ->
-        SheetTitleHeader(title = "命名")
-        Spacer(modifier = Modifier.height(14.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(UnifiedSheetTokens.InputHeight)
-                .clip(UnifiedSheetTokens.InputShape)
-                .background(LeafGreenDarkColors.InputBackground)
-                .border(
-                    1.dp,
-                    if (errorMsg != null) UnifiedSheetTokens.DangerAccent.copy(alpha = 0.85f) else LeafGreenDarkColors.InputBorder,
-                    UnifiedSheetTokens.InputShape,
-                )
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (fieldValue.text.isEmpty()) {
-                Text(
-                    text = "输入文件名称",
-                    style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-            BasicTextField(
-                value = fieldValue,
-                onValueChange = {
-                    fieldValue = it
-                    attemptedSubmit = false
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-                singleLine = true,
-                textStyle = TextStyle(
-                    color = LeafGreenDarkColors.TextPrimary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 15.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-                cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-            )
-        }
-        if (errorMsg != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = errorMsg,
-                style = TextStyle(
-                    color = UnifiedSheetTokens.DangerAccent,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
-        }
-        Spacer(modifier = Modifier.height(18.dp))
-        SheetDualActionButtons(
-            confirmLabel = "确定",
-            confirmEnabled = canConfirm,
-            onCancel = requestDismiss,
-            onConfirm = { submit() },
-        )
-    }
-}
-
-@Composable
 fun MoveNotesGroupSheet(
     groups: List<NoteGroup>,
     selectedCount: Int,
@@ -2146,67 +2019,6 @@ fun MoveNotesGroupSheet(
 
         Spacer(modifier = Modifier.height(14.dp))
         SheetSingleActionButton(label = "取消", isPrimary = false, onClick = requestDismiss)
-    }
-}
-
-@Composable
-fun DeleteNotesConfirmSheet(
-    notes: List<NoteItem>,
-    onDismiss: () -> Unit,
-    onConfirmDelete: () -> Unit,
-) {
-    val isSingle = notes.size == 1
-    val boldEmphasis = SpanStyle(
-        color = LeafGreenDarkColors.TextPrimary,
-        fontWeight = FontWeight.Bold,
-    )
-    val mainPrompt = remember(notes) {
-        buildAnnotatedString {
-            if (isSingle) {
-                append("确定删除「")
-                withStyle(boldEmphasis) {
-                    append(notes.first().name)
-                }
-                append("」？")
-            } else {
-                append("确定删除选中的 ")
-                withStyle(boldEmphasis) {
-                    append("${notes.size}")
-                }
-                append(" 项？")
-            }
-        }
-    }
-    AdaptiveBottomSheet(onDismiss = onDismiss) { requestDismiss ->
-        SheetTitleHeader(title = if (isSingle) "删除文件" else "删除所选项")
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = mainPrompt,
-            style = TextStyle(
-                color = LeafGreenDarkColors.TextSecondary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "删除后无法恢复。",
-            style = TextStyle(
-                color = LeafGreenDarkColors.TextSecondary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
-                fontSize = 12.5.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-        )
-        Spacer(modifier = Modifier.height(18.dp))
-        SheetDualActionButtons(
-            confirmLabel = "删除",
-            isDanger = true,
-            onCancel = requestDismiss,
-            onConfirm = onConfirmDelete,
-        )
     }
 }
 

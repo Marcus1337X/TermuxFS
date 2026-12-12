@@ -1,6 +1,5 @@
 package com.termux.x.ui.model
 
-import android.content.Context
 import androidx.compose.runtime.Immutable
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -121,50 +120,6 @@ enum class FileTypeFilter(val label: String) {
     }
 }
 
-object FileToolSortPrefs {
-    private const val PREFS_NAME = "termux_x_file_sort_prefs"
-    private const val KEY_DIRECTORY_SORT = "directory_sort_order"
-    private const val KEY_PROJECT_SORT = "project_sort_order"
-    private const val KEY_SYSTEM_STORAGE_SORT = "system_storage_sort_order"
-
-    fun loadDirectorySort(context: Context): EntrySortOrder =
-        loadKey(context, KEY_DIRECTORY_SORT)
-
-    fun saveDirectorySort(context: Context, order: EntrySortOrder) {
-        saveKey(context, KEY_DIRECTORY_SORT, order)
-    }
-
-    fun loadProjectSort(context: Context): EntrySortOrder =
-        loadKey(context, KEY_PROJECT_SORT)
-
-    fun saveProjectSort(context: Context, order: EntrySortOrder) {
-        saveKey(context, KEY_PROJECT_SORT, order)
-    }
-
-    fun loadSystemStorageSort(context: Context): EntrySortOrder =
-        loadKey(context, KEY_SYSTEM_STORAGE_SORT)
-
-    fun saveSystemStorageSort(context: Context, order: EntrySortOrder) {
-        saveKey(context, KEY_SYSTEM_STORAGE_SORT, order)
-    }
-
-    private fun loadKey(context: Context, key: String): EntrySortOrder {
-        val raw = runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(key, null)
-        }.getOrNull()
-        return EntrySortOrder.entries.firstOrNull { it.name == raw } ?: EntrySortOrder.NewestFirst
-    }
-
-    private fun saveKey(context: Context, key: String, order: EntrySortOrder) {
-        runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(key, order.name)
-                .apply()
-        }
-    }
-}
-
 enum class FileEntryType {
     Folder,
     ProjectFolder,
@@ -172,10 +127,7 @@ enum class FileEntryType {
 }
 
 enum class FileOperation {
-    Compress,
-    Extract,
     Properties,
-    Terminal,
     Copy,
     Move,
     Rename,
@@ -185,16 +137,11 @@ enum class FileOperation {
 enum class DirectoryPickerPurpose {
     Copy,
     Move,
-    Compress,
-    Extract,
 }
 
 @Immutable
 data class FileActionAvailability(
-    val compress: Boolean = false,
-    val extract: Boolean = false,
     val properties: Boolean = false,
-    val terminal: Boolean = false,
     val copy: Boolean = false,
     val move: Boolean = false,
     val rename: Boolean = false,
@@ -444,6 +391,11 @@ object FileRules {
 
     private const val SYSTEM_STORAGE_SEGMENT = "\u0000"
 
+    fun pinnedLocations(section: FileToolSection, editing: Boolean): List<FileToolSection> {
+        val roots = listOf(FileToolSection.SystemStorage, FileToolSection.Directory, FileToolSection.Project)
+        return if (editing) roots else roots - section
+    }
+
     fun sectionOf(segments: List<String>): FileToolSection = when (segments.firstOrNull()) {
         PROJECT_STORAGE_DIR_NAME -> FileToolSection.Project
         SYSTEM_STORAGE_SEGMENT -> FileToolSection.SystemStorage
@@ -483,30 +435,13 @@ object FileRules {
         val hasFirstLevelProject = selectedNodes.any { isFirstLevelProjectDir(parentHomeSegments, it) }
         val hasProtectedRoot = selectedNodes.any { isProtectedProjectStorageDir(parentHomeSegments, it) }
 
-        return if (count == 1) {
-            val single = selectedNodes.first()
-            FileActionAvailability(
-                compress = false,
-                extract = false,
-                properties = true,
-                terminal = single.isDirectory,
-                copy = !hasProtectedRoot,
-                move = !hasFirstLevelProject && !hasProtectedRoot,
-                rename = !hasProtectedRoot,
-                delete = !hasProtectedRoot,
-            )
-        } else {
-            FileActionAvailability(
-                compress = false,
-                extract = false,
-                properties = false,
-                terminal = false,
-                copy = !hasProtectedRoot,
-                move = !hasFirstLevelProject && !hasProtectedRoot,
-                rename = false,
-                delete = !hasProtectedRoot,
-            )
-        }
+        return FileActionAvailability(
+            properties = count == 1,
+            copy = !hasProtectedRoot,
+            move = !hasFirstLevelProject && !hasProtectedRoot,
+            rename = count == 1 && !hasProtectedRoot,
+            delete = !hasProtectedRoot,
+        )
     }
 
     private fun indexOfAsciiIgnoreCase(name: String, queryLower: String): Int {
@@ -588,62 +523,17 @@ object FileRules {
         return dotIndex > 0 && dotIndex < trimmed.lastIndex && trimmed.substring(dotIndex + 1).isNotBlank()
     }
 
-    fun defaultArchiveBaseName(selectedNodes: List<FileNode>): String {
-        if (selectedNodes.size != 1) return "压缩包"
-        val single = selectedNodes.first()
-        if (single.isDirectory) return single.name
-        val dotIndex = single.name.lastIndexOf('.')
-        return if (dotIndex > 0) single.name.substring(0, dotIndex) else single.name
-    }
-
-    fun defaultExtractFolderName(archiveName: String): String {
-        val lower = archiveName.lowercase(Locale.ROOT)
-        val compoundSuffix = listOf(".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst")
-            .firstOrNull { lower.endsWith(it) && archiveName.length > it.length }
-        if (compoundSuffix != null) {
-            return archiveName.dropLast(compoundSuffix.length)
-        }
-        val dotIndex = archiveName.lastIndexOf('.')
-        return if (dotIndex > 0) archiveName.substring(0, dotIndex) else "${archiveName}_extracted"
-    }
-
     fun validateTransferTargetEntries(
         purpose: DirectoryPickerPurpose,
         targetEntries: List<FileNode>,
         sourceParentSegments: List<String>,
         sourceNodes: List<FileNode>,
         targetSegments: List<String>,
-        archiveFileName: String? = null,
     ): String? {
         if (sourceNodes.isEmpty()) return "未选择任何对象"
 
         if (isProjectStorageRoot(targetSegments)) {
             return "请进入具体项目目录后再操作"
-        }
-
-        if (purpose == DirectoryPickerPurpose.Compress) {
-            val zipName = archiveFileName ?: return "压缩包名称无效"
-            if (targetEntries.any { it.name == zipName }) {
-                return "目标目录存在同名文件"
-            }
-
-            for (src in sourceNodes) {
-                if (src.isDirectory) {
-                    val srcPath = sourceParentSegments + src.name
-                    if (isSameOrDescendantPath(srcPath, targetSegments)) {
-                        return "不能保存到待压缩目录内部"
-                    }
-                }
-            }
-            return null
-        }
-
-        if (purpose == DirectoryPickerPurpose.Extract) {
-            val folderName = archiveFileName ?: return "解压目录名称无效"
-            if (targetEntries.any { it.name == folderName }) {
-                return "目标目录存在同名项"
-            }
-            return null
         }
 
         if (purpose == DirectoryPickerPurpose.Move && targetSegments == sourceParentSegments) {

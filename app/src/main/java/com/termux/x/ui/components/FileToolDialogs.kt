@@ -688,23 +688,23 @@ fun TargetDirectoryPickerSheet(
     purpose: DirectoryPickerPurpose,
     filesRevision: Int,
     loadDirectory: suspend (List<String>) -> List<FileNode>,
-    initialSection: FileToolSection = FileToolSection.Directory,
+    initialSection: FileToolSection,
+    fromEditor: Boolean,
     openSystemStorage: (onGranted: () -> Unit) -> Unit,
     sourceParentSegments: List<String>,
     sourceNodes: List<FileNode>,
-    archiveFileName: String? = null,
     onCreateFolderAt: suspend (targetSegments: List<String>, folderName: String) -> Unit,
     onConfirmTarget: (targetSegments: List<String>) -> Unit,
     onRequestShowImeWindowMode: () -> Unit,
     onLockImeHidden: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initialRoot = if (sourceParentSegments == listOf("editor-storage")) sourceParentSegments
+    val initialRoot = if (fromEditor) listOf("\u0000picker")
         else FileRules.toHomeSegments(initialSection, emptyList())
     var currentSegments by remember(initialRoot) { mutableStateOf(initialRoot) }
     val section = FileRules.sectionOf(currentSegments)
     val storageRoot = remember(section) { FileRules.toHomeSegments(section, emptyList()) }
-    val editing = currentSegments == listOf("editor-storage")
+    val editing = fromEditor && currentSegments == initialRoot
     val inSubDirectory = !editing && currentSegments != storageRoot
     val parentSegments = when {
         inSubDirectory -> currentSegments.dropLast(1)
@@ -832,12 +832,7 @@ fun TargetDirectoryPickerSheet(
     val displayPath = remember(currentSegments) {
         if (editing) "/editor-storage" else FileRules.toDisplayPath(currentSegments)
     }
-    val pinnedLocations = if (editing) listOf(FileToolSection.SystemStorage, FileToolSection.Directory, FileToolSection.Project)
-    else if (inSubDirectory) emptyList() else when (section) {
-        FileToolSection.Directory -> listOf(FileToolSection.SystemStorage, FileToolSection.Project)
-        FileToolSection.SystemStorage -> listOf(FileToolSection.Directory, FileToolSection.Project)
-        FileToolSection.Project -> listOf(FileToolSection.SystemStorage, FileToolSection.Directory)
-    }
+    val pinnedLocations = if (inSubDirectory) emptyList() else FileRules.pinnedLocations(section, editing)
 
     val validationError = loadError ?: remember(
         purpose,
@@ -845,7 +840,6 @@ fun TargetDirectoryPickerSheet(
         sourceParentSegments,
         sourceNodes,
         currentSegments,
-        archiveFileName,
     ) {
         FileRules.validateTransferTargetEntries(
             purpose = purpose,
@@ -853,7 +847,6 @@ fun TargetDirectoryPickerSheet(
             sourceParentSegments = sourceParentSegments,
             sourceNodes = sourceNodes,
             targetSegments = currentSegments,
-            archiveFileName = archiveFileName,
         )
     }
     val canConfirm = !editing && validationError == null && !isExecuting && !isLoadingCurrent
@@ -861,18 +854,12 @@ fun TargetDirectoryPickerSheet(
     val actionHeaderRight = when (purpose) {
         DirectoryPickerPurpose.Copy -> "复制 ${sourceNodes.size} 项"
         DirectoryPickerPurpose.Move -> "移动 ${sourceNodes.size} 项"
-        DirectoryPickerPurpose.Compress -> "保存压缩包"
-        DirectoryPickerPurpose.Extract -> "保存解压文件"
     }
     val confirmButtonText = when {
         isExecuting && purpose == DirectoryPickerPurpose.Copy -> "复制中…"
         isExecuting && purpose == DirectoryPickerPurpose.Move -> "移动中…"
-        isExecuting && purpose == DirectoryPickerPurpose.Compress -> "压缩中…"
-        isExecuting && purpose == DirectoryPickerPurpose.Extract -> "解压中…"
         purpose == DirectoryPickerPurpose.Copy -> "确认粘贴"
-        purpose == DirectoryPickerPurpose.Move -> "确认移动"
-        purpose == DirectoryPickerPurpose.Extract -> "确认解压"
-        else -> "确认保存"
+        else -> "确认移动"
     }
 
     val scrimInteraction = remember { MutableInteractionSource() }

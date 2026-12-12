@@ -426,59 +426,6 @@ fun SelectionCircleIndicator(
 }
 
 @Composable
-fun OpCompressIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val strokePx = 1.6.dp.toPx()
-        val w = size.width
-        val h = size.height
-        val cr = CornerRadius(w * 0.16f, w * 0.16f)
-        drawRoundRect(color.copy(alpha = 0.18f), Offset(w * 0.14f, h * 0.18f), Size(w * 0.72f, h * 0.66f), cr)
-        drawRoundRect(color, Offset(w * 0.14f, h * 0.18f), Size(w * 0.72f, h * 0.66f), cr, style = Stroke(strokePx))
-        drawLine(color, Offset(w * 0.50f, h * 0.22f), Offset(w * 0.50f, h * 0.56f), strokePx, StrokeCap.Round)
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(w * 0.41f, h * 0.54f),
-            size = Size(w * 0.18f, h * 0.20f),
-            cornerRadius = CornerRadius(2.dp.toPx()),
-        )
-    }
-}
-
-@Composable
-fun OpExtractIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val strokePx = 1.6.dp.toPx()
-        val w = size.width
-        val h = size.height
-        val cr = CornerRadius(w * 0.14f, w * 0.14f)
-
-        drawRoundRect(
-            color = color.copy(alpha = 0.18f),
-            topLeft = Offset(w * 0.14f, h * 0.42f),
-            size = Size(w * 0.72f, h * 0.44f),
-            cornerRadius = cr,
-        )
-        val trayPath = Path().apply {
-            moveTo(w * 0.14f, h * 0.46f)
-            lineTo(w * 0.14f, h * 0.74f)
-            quadraticTo(w * 0.14f, h * 0.86f, w * 0.26f, h * 0.86f)
-            lineTo(w * 0.74f, h * 0.86f)
-            quadraticTo(w * 0.86f, h * 0.86f, w * 0.86f, h * 0.74f)
-            lineTo(w * 0.86f, h * 0.46f)
-        }
-        drawPath(trayPath, color, style = Stroke(strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-        drawLine(color, Offset(w * 0.50f, h * 0.64f), Offset(w * 0.50f, h * 0.16f), strokePx, StrokeCap.Round)
-        val arrowHead = Path().apply {
-            moveTo(w * 0.32f, h * 0.34f)
-            lineTo(w * 0.50f, h * 0.16f)
-            lineTo(w * 0.68f, h * 0.34f)
-        }
-        drawPath(arrowHead, color, style = Stroke(strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-}
-
-@Composable
 fun OpInfoIcon(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val strokePx = 1.6.dp.toPx()
@@ -493,25 +440,6 @@ fun OpInfoIcon(color: Color, modifier: Modifier = Modifier) {
             strokeWidth = strokePx * 1.1f,
             cap = StrokeCap.Round,
         )
-    }
-}
-
-@Composable
-fun OpTerminalBoxIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val strokePx = 1.6.dp.toPx()
-        val w = size.width
-        val h = size.height
-        val cr = CornerRadius(w * 0.16f, w * 0.16f)
-        drawRoundRect(color.copy(alpha = 0.18f), Offset(w * 0.10f, h * 0.16f), Size(w * 0.80f, h * 0.68f), cr)
-        drawRoundRect(color, Offset(w * 0.10f, h * 0.16f), Size(w * 0.80f, h * 0.68f), cr, style = Stroke(strokePx))
-        val p = Path().apply {
-            moveTo(w * 0.27f, h * 0.38f)
-            lineTo(w * 0.42f, h * 0.50f)
-            lineTo(w * 0.27f, h * 0.62f)
-        }
-        drawPath(p, color, style = Stroke(strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawLine(color, Offset(w * 0.49f, h * 0.62f), Offset(w * 0.72f, h * 0.62f), strokePx, StrokeCap.Round)
     }
 }
 

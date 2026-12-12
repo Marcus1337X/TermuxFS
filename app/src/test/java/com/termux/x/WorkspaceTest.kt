@@ -34,6 +34,16 @@ class WorkspaceTest {
         assertEquals(listOf(b), state.copy(selectedGroupId = "").filteredAndSortedNotes(""))
     }
 
+    @Test fun directoryPickerOrderFollowsActiveRoot() {
+        val home = FileToolSection.Directory
+        val phone = FileToolSection.SystemStorage
+        val projects = FileToolSection.Project
+        assertEquals(listOf(phone, projects), FileRules.pinnedLocations(home, false))
+        assertEquals(listOf(home, projects), FileRules.pinnedLocations(phone, false))
+        assertEquals(listOf(phone, home), FileRules.pinnedLocations(projects, false))
+        assertEquals(listOf(phone, home, projects), FileRules.pinnedLocations(home, true))
+    }
+
     @Test fun transferProtectsProjectRootAndDescendants() {
         for (dest in listOf(projectsRoot, listOf("b", "src"))) {
             assertNotNull(FileRules.validateTransferTargetEntries(DirectoryPickerPurpose.Move,

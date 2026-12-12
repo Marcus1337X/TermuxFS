@@ -123,3 +123,23 @@ fun SharedPreferences.saveEditor(value: EditorPreferences) {
         .putLong("autosaveDelayMs", value.autosaveDelayMs)
         .apply()
 }
+
+suspend fun Storage.searchContent(notes: List<NoteItem>, query: String, skippedContent: (Int) -> Unit): Set<String> = withContext(Dispatchers.IO) {
+    val result = mutableSetOf<String>()
+    var skipped = 0
+    for (note in notes) {
+        ensureActive()
+        if (note.name.contains(query, true)) continue
+        try {
+            if (read(notesRoot + note.name).contains(query, true)) result.add(note.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            skipped++
+        }
+    }
+    if (skipped > 0) withContext(Dispatchers.Main) {
+        skippedContent(skipped)
+    }
+    result
+}

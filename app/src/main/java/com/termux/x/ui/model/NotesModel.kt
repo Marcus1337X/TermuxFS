@@ -48,12 +48,6 @@ data class EditExtensionFilter(
     }
 }
 
-enum class NoteSortBy(val label: String) {
-    ModifiedTime("修改时间"),
-    Size("文件大小"),
-    Name("名称"),
-}
-
 @Immutable
 data class NoteGroup(
     val id: String,
@@ -67,34 +61,12 @@ data class NoteGroup(
     }
 }
 
-private fun computeUtf8ByteLength(s: String): Long {
-    val len = s.length
-    var bytes = 0L
-    var i = 0
-    while (i < len) {
-        val c = s[i].code
-        if (c < 0x80) {
-            bytes += 1L
-        } else if (c < 0x800) {
-            bytes += 2L
-        } else if (c in 0xD800..0xDBFF && i + 1 < len && s[i + 1].code in 0xDC00..0xDFFF) {
-            bytes += 4L
-            i++
-        } else {
-            bytes += 3L
-        }
-        i++
-    }
-    return bytes
-}
-
 @Immutable
 data class NoteItem(
     val id: String,
     val name: String,
     val groupId: String = NoteGroup.UNGROUPED_ID,
-    val content: String = "",
-    val sizeBytes: Long = computeUtf8ByteLength(content),
+    val sizeBytes: Long = 0L,
     val modifiedAtMs: Long = System.currentTimeMillis(),
 ) {
 
@@ -154,6 +126,7 @@ data class NotesStoreState(
         query: String,
         extensionFilter: EditExtensionFilter = EditExtensionFilter.All,
         searchScope: EditSearchScope = EditSearchScope.InGroup,
+        contentMatches: Set<String> = emptySet(),
     ): List<NoteItem> {
         val trimmedQuery = query.trim()
         val byGroup = if (
@@ -174,7 +147,7 @@ data class NotesStoreState(
         } else {
             byExtension.filter { note ->
                 note.name.contains(trimmedQuery, ignoreCase = true) ||
-                    note.content.contains(trimmedQuery, ignoreCase = true)
+                    note.id in contentMatches
             }
         }
         val comparator: Comparator<NoteItem> = when (sortOrder) {

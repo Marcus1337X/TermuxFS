@@ -227,8 +227,7 @@ fun FileToolScreen(
     }
     val availability = remember(selectedNodes, effectiveActionParentSegments) {
         if (effectiveActionParentSegments != null) {
-            val actions = FileRules.computeActionAvailability(selectedNodes, effectiveActionParentSegments)
-            actions.copy(terminal = false)
+            FileRules.computeActionAvailability(selectedNodes, effectiveActionParentSegments)
         } else {
             FileActionAvailability()
         }
@@ -646,17 +645,6 @@ private fun FileToolTopHeader(
     onSelectTypeFilter: (FileTypeFilter) -> Unit,
 ) {
     val toggleShape = remember { RoundedCornerShape(11.dp) }
-    val chipBg = if (sectionTitle == FileToolSection.Project.title) {
-        LeafGreenDarkColors.AccentPurple.copy(alpha = 0.16f)
-    } else {
-        LeafGreenDarkColors.AccentBlue.copy(alpha = 0.15f)
-    }
-    val chipFg = if (sectionTitle == FileToolSection.Project.title) {
-        LeafGreenDarkColors.AccentPurple
-    } else {
-        LeafGreenDarkColors.AccentBlue
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -665,39 +653,13 @@ private fun FileToolTopHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "文件",
-                style = TextStyle(
-                    color = LeafGreenDarkColors.TextPrimary,
-                    fontFamily = LeafGreenDarkColors.UiFontFamily,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(chipBg)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = sectionTitle,
-                    style = TextStyle(
-                        color = chipFg,
-                        fontFamily = LeafGreenDarkColors.UiFontFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-        }
+        Text(
+            text = sectionTitle,
+            color = LeafGreenDarkColors.TextPrimary,
+            fontFamily = LeafGreenDarkColors.UiFontFamily,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Bold,
+        )
 
         Row(
             verticalAlignment = Alignment.CenterVertically,

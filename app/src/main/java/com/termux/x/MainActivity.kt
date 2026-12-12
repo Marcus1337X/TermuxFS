@@ -107,7 +107,7 @@ private fun Workspace() {
     var filter by remember(section) { mutableStateOf(FileTypeFilter.All) }
     var extension by remember { mutableStateOf(EditExtensionFilter.All) }
     var selected by remember(tab, path) { mutableStateOf(emptySet<String>()) }
-    var entries by remember(path) { mutableStateOf(emptyList<FileNode>()) }
+    var entries by remember(path, editing) { mutableStateOf(emptyList<FileNode>()) }
     var loading by remember(path) { mutableStateOf(true) }
     var failure by remember(path) { mutableStateOf<String?>(null) }
     var document by remember { mutableStateOf<Document?>(null) }
@@ -136,14 +136,14 @@ private fun Workspace() {
         }
     }
 
-    LaunchedEffect(storage, path, revision) {
+    LaunchedEffect(storage, path, revision, editing) {
         if (home == null && section != FileToolSection.SystemStorage) return@LaunchedEffect
         loading = true
         failure = null
         try {
             entries = withContext(Dispatchers.IO) {
                 if (section != FileToolSection.SystemStorage && (path.isEmpty() || path == notesRoot || path == projectsRoot)) storage.initialize()
-                visibleEntries(path, storage.list(path))
+                if (!editing && path == notesRoot) storage.list(path) else visibleEntries(path, storage.list(path))
             }
         } catch (e: CancellationException) {
             throw e
@@ -177,7 +177,9 @@ private fun Workspace() {
         targets = nodes
         panel = next
     }
-    val state = remember(entries, group, sort, revision) { library.snapshot(entries, group, sort) }
+    val state = remember(entries, group, sort, revision, editing) {
+        if (editing) library.snapshot(entries, group, sort) else NotesStoreState()
+    }
     fun noteAction(next: Panel, notes: List<NoteItem>) {
         val names = notes.map { it.name }.toSet()
         action(next, notesRoot, entries.filter { it.name in names })
@@ -200,6 +202,7 @@ private fun Workspace() {
     if (editing) {
         NotesToolScreen(
             state, extension, selected, { selected = it }, ::switchTab, ::order, { extension = it }, {},
+            { notes, q -> storage.searchContent(notes, q) { message("有 $it 个文件无法搜索正文") } },
             { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
             { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp
@@ -271,7 +274,7 @@ private fun Workspace() {
             val move = panel == Panel.Move
             TargetDirectoryPickerSheet(
                 if (move) DirectoryPickerPurpose.Move else DirectoryPickerPurpose.Copy, revision,
-                { withContext(Dispatchers.IO) { storage.list(it) } }, section, ::system, source, targets,
+                { withContext(Dispatchers.IO) { storage.list(it) } }, section, editing, ::system, source, targets,
                 onCreateFolderAt = { parent, name -> withContext(Dispatchers.IO) { storage.create(parent + name, true) } },
                 onConfirmTarget = { dest ->
                     dismiss()
