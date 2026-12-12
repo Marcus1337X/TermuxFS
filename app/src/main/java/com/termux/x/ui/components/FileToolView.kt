@@ -1,7 +1,6 @@
 package com.termux.x.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility as FadeVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -586,7 +585,7 @@ fun FileToolScreen(
                     },
                 )
             }
-            FadeVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = showReturnActions,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = fadeIn(tween(140)),
