@@ -67,7 +67,7 @@ object LeafGreenDarkColors {
 
     val TextPrimary = Color(0xFFC0CAF5)
     val TextSecondary = Color(0xFFA9B1D6)
-    val TextMuted = Color(0xFF565F89)
+    val TextMuted = Color(0xFF929BC3)
 
     val UiFontFamily = FontFamily.SansSerif
 }

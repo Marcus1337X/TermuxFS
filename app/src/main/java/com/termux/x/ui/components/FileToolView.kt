@@ -1539,27 +1539,29 @@ private fun FileListContent(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            text = "|",
-                            style = TextStyle(
-                                color = LeafGreenDarkColors.SurfaceBorder,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = remember(node) { node.displaySize },
-                            style = TextStyle(
-                                color = LeafGreenDarkColors.TextMuted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (node.displaySize.isNotEmpty()) {
+                            Text(
+                                text = "|",
+                                style = TextStyle(
+                                    color = LeafGreenDarkColors.SurfaceBorder,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = remember(node) { node.displaySize },
+                                style = TextStyle(
+                                    color = LeafGreenDarkColors.TextMuted,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.5.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
 
@@ -1720,27 +1722,29 @@ private fun FileGridContent(
                                                 ),
                                                 maxLines = 1,
                                             )
-                                            Text(
-                                                text = "|",
-                                                style = TextStyle(
-                                                    color = LeafGreenDarkColors.SurfaceBorder,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontSize = 10.5.sp,
-                                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                                ),
-                                                maxLines = 1,
-                                            )
-                                            Text(
-                                                text = remember(node) { node.displaySize },
-                                                style = TextStyle(
-                                                    color = LeafGreenDarkColors.TextMuted,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontSize = 11.sp,
-                                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                                            if (node.displaySize.isNotEmpty()) {
+                                                Text(
+                                                    text = "|",
+                                                    style = TextStyle(
+                                                        color = LeafGreenDarkColors.SurfaceBorder,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontSize = 10.5.sp,
+                                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                    ),
+                                                    maxLines = 1,
+                                                )
+                                                Text(
+                                                    text = remember(node) { node.displaySize },
+                                                    style = TextStyle(
+                                                        color = LeafGreenDarkColors.TextMuted,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontSize = 11.sp,
+                                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                    ),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
                                         }
                                     }
                                 }
