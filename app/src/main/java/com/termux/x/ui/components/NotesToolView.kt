@@ -1367,9 +1367,9 @@ fun NotesGroupManagerSheet(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 60.dp),
             ) {
-                SessionStatusToastPill(
+                FileActionToastPill(
                     message = toastMessage.orEmpty(),
-                    isWarning = toastIsWarning,
+                    isError = toastIsWarning,
                 )
             }
         }
@@ -1429,7 +1429,7 @@ fun NotesGroupManagerSheet(
                     }
                     append("」？分组文件不会丢失，将会归入「")
                     withStyle(boldEmphasis) {
-                        append(NoteGroup.AllGroup.name)
+                        append("未分组")
                     }
                     append("」分组")
                 }
@@ -1700,7 +1700,7 @@ private fun NoteGroupNameSheet(
                 val baseErr = FileRules.validateSingleEntryName(trimmed)
                 when {
                     baseErr != null -> baseErr
-                    trimmed == NoteGroup.AllGroup.name || trimmed in existingNames -> "名称已存在"
+                    trimmed == "未分组" || trimmed == NoteGroup.AllGroup.name || trimmed in existingNames -> "名称已存在"
                     else -> null
                 }
             }
@@ -1820,24 +1820,11 @@ fun CreateNoteSheet(
     onConfirm: (fileName: String) -> Unit,
 ) {
     var nameText by remember { mutableStateOf("") }
-    var attemptedSubmit by remember { mutableStateOf(false) }
-
-    val trimmed = nameText.trim()
-    val missingSuffix = trimmed.isNotEmpty() && !FileRules.hasValidFileExtension(trimmed)
-    val immediateErr = remember(trimmed, existingNames) {
-        if (trimmed.isEmpty()) {
-            null
-        } else {
-            val baseErr = FileRules.validateSingleEntryName(trimmed)
-            when {
-                baseErr != null -> baseErr
-                trimmed in existingNames -> "名称已存在"
-                else -> null
-            }
-        }
-    }
-    val errorMsg = immediateErr ?: if (attemptedSubmit && missingSuffix) "名称必须带有后缀" else null
-    val canConfirm = trimmed.isNotEmpty() && immediateErr == null && !(attemptedSubmit && missingSuffix)
+    val suggested = remember { java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt" }
+    val trimmed = nameText.trim().ifEmpty { suggested }
+    val fileName = if (FileRules.hasValidFileExtension(trimmed)) trimmed else "$trimmed.txt"
+    val errorMsg = FileRules.validateSingleEntryName(trimmed) ?: if (fileName in existingNames) "名称已存在" else null
+    val canConfirm = errorMsg == null
 
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1858,13 +1845,9 @@ fun CreateNoteSheet(
     }
 
     fun submit() {
-        if (trimmed.isEmpty() || immediateErr != null) return
-        if (missingSuffix) {
-            attemptedSubmit = true
-            return
-        }
+        if (!canConfirm) return
         hideIme()
-        onConfirm(trimmed)
+        onConfirm(fileName)
     }
 
     AdaptiveBottomSheet(
@@ -1889,7 +1872,7 @@ fun CreateNoteSheet(
         ) {
             if (nameText.isEmpty()) {
                 Text(
-                    text = "输入文件名称",
+                    text = suggested,
                     style = TextStyle(
                         color = LeafGreenDarkColors.TextSecondary,
                         fontFamily = FontFamily.Monospace,
@@ -1902,7 +1885,7 @@ fun CreateNoteSheet(
                 value = nameText,
                 onValueChange = {
                     nameText = it
-                    attemptedSubmit = false
+
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2104,7 +2087,7 @@ fun MoveNotesGroupSheet(
             FileFolderIcon(LeafGreenDarkColors.AccentAmber, Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "全部（默认分组）",
+                text = "未分组",
                 modifier = Modifier.weight(1f),
                 style = TextStyle(
                     color = LeafGreenDarkColors.TextPrimary,

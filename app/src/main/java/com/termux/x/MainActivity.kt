@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TermuxXTheme {
-                Box(Modifier.fillMaxSize().background(LeafGreenDarkColors.TerminalBackground).safeDrawingPadding()) {
+                Box(Modifier.fillMaxSize().background(LeafGreenDarkColors.TerminalBackground).systemBarsPadding().displayCutoutPadding()) {
                     Workspace()
                 }
             }
@@ -256,7 +256,7 @@ private fun Workspace() {
             runIo {
                 for (item in targets) {
                     storage.delete(source + item.name)
-                    if (source == notesRoot) withLibraryRemoval(library, item.name)
+                    if (source == notesRoot) library.assign(listOf(item.name), "")
                 }
             }
         }
@@ -278,7 +278,7 @@ private fun Workspace() {
                     runIo({ message(if (move) "已移动" else "已复制") }) {
                         for (item in targets) {
                             storage.transfer(source + item.name, dest, move)
-                            if (move && source == notesRoot) withLibraryRemoval(library, item.name)
+                            if (move && source == notesRoot) library.assign(listOf(item.name), "")
                         }
                     }
                 },
@@ -296,6 +296,3 @@ private fun Workspace() {
     }
 }
 
-private fun withLibraryRemoval(library: Library, name: String) {
-    library.assign(listOf(name), "")
-}
