@@ -2011,7 +2011,7 @@ fun CreateFileEntryModal(
 ) {
     var selectedType by remember(isProjectRootOnly) {
         mutableStateOf(
-            if (isProjectRootOnly) FileEntryType.ProjectFolder else FileEntryType.Folder,
+            if (isProjectRootOnly) FileEntryType.ProjectFolder else FileEntryType.File,
         )
     }
     var nameText by remember { mutableStateOf("") }
