@@ -601,9 +601,9 @@ fun FileToolScreen(
                 active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
                 onSelect = onSelectSubTool,
                 onCreate = { onRequestCreateEntry(isProjectRoot) },
-                directoryActions = if (sectionPath.isEmpty()) null else @Composable {
+                directoryActions = if (sectionPath.isEmpty()) null else (@Composable {
                     DirectoryActions(::navigateToRoot, ::navigateUp)
-                },
+                }),
             ) {
                 when (section) {
                     FileToolSection.Directory -> DockAction("应用", LeafGreenDarkColors.AccentAmber, onStorageSwitch) { tint, size ->
