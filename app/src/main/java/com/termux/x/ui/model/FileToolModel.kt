@@ -397,10 +397,10 @@ object FileRules {
         systemRoot: Boolean,
         atStart: Boolean,
     ): List<FileToolSection> {
+        if (!atStart) return emptyList()
         val home = FileToolSection.Directory
         val phone = FileToolSection.SystemStorage
         val projects = FileToolSection.Project
-        if (!atStart && section == projects) return emptyList()
         if (editing || section == projects) {
             val roots = if (systemRoot) listOf(home, phone) else listOf(phone, home)
             return if (editing) roots + projects else roots

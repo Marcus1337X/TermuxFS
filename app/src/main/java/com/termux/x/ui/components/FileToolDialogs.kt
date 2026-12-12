@@ -833,8 +833,8 @@ fun TargetDirectoryPickerSheet(
     val displayPath = remember(currentSegments) {
         if (editing) "/editor-storage" else FileRules.toDisplayPath(currentSegments)
     }
-    val pinnedLocations = if (inSubDirectory) emptyList() else FileRules.pinnedLocations(
-        section, editing, systemRoot, atStart = currentSegments == initialRoot,
+    val pinnedLocations = FileRules.pinnedLocations(
+        initialSection, fromEditor, systemRoot, atStart = currentSegments == initialRoot,
     )
 
     val validationError = loadError ?: remember(

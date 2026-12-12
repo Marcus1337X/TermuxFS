@@ -1,9 +1,6 @@
 package com.termux.x.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -466,8 +463,6 @@ fun FileToolScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        val showReturnActions = !isSelectionMode && sectionPath.isNotEmpty()
-        val listBottomPadding = if (showReturnActions) 64.dp else 14.dp
         val blankAreaInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
@@ -552,7 +547,7 @@ fun FileToolScreen(
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
-                    bottomPadding = listBottomPadding,
+                    bottomPadding = 14.dp,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
                     onItemClick = { node -> handleItemClick(node) },
@@ -570,7 +565,7 @@ fun FileToolScreen(
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
-                    bottomPadding = listBottomPadding,
+                    bottomPadding = 14.dp,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
                     onItemClick = { node -> handleItemClick(node) },
@@ -583,14 +578,6 @@ fun FileToolScreen(
                         }
                     },
                 )
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showReturnActions,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = fadeIn(tween(140)),
-                exit = fadeOut(tween(100)),
-            ) {
-                DirectoryActions(::navigateToRoot, ::navigateUp)
             }
         }
 
@@ -614,6 +601,9 @@ fun FileToolScreen(
                 active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
                 onSelect = onSelectSubTool,
                 onCreate = { onRequestCreateEntry(isProjectRoot) },
+                directoryActions = if (sectionPath.isEmpty()) null else @Composable {
+                    DirectoryActions(::navigateToRoot, ::navigateUp)
+                },
             ) {
                 when (section) {
                     FileToolSection.Directory -> DockAction("应用", LeafGreenDarkColors.AccentAmber, onStorageSwitch) { tint, size ->
@@ -2081,77 +2071,35 @@ fun CreateFileEntryModal(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val folderSelected = selectedType == FileEntryType.Folder
-                val fileSelected = selectedType == FileEntryType.File
-                val folderInteraction = remember { MutableInteractionSource() }
-                val fileInteraction = remember { MutableInteractionSource() }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (folderSelected) LeafGreenDarkColors.SurfaceContainer else FileCardSurfaceIdle,
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (folderSelected) LeafGreenDarkColors.PrimaryGreen else FileCardBorderIdle,
-                            shape = CircleShape,
-                        )
-                        .clickable(folderInteraction, null) {
-                            selectedType = FileEntryType.Folder
-                            attemptedSubmit = false
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "目录",
-                        style = TextStyle(
-                            color = if (folderSelected) {
-                                LeafGreenDarkColors.CommandHighlight
-                            } else {
-                                LeafGreenDarkColors.TextSecondary
+                for (type in listOf(FileEntryType.File, FileEntryType.Folder)) {
+                    val selected = selectedType == type
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) LeafGreenDarkColors.SurfaceContainer else FileCardSurfaceIdle)
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) LeafGreenDarkColors.PrimaryGreen else FileCardBorderIdle,
+                                shape = CircleShape,
+                            )
+                            .clickable(remember { MutableInteractionSource() }, null) {
+                                selectedType = type
+                                attemptedSubmit = false
                             },
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (fileSelected) LeafGreenDarkColors.SurfaceContainer else FileCardSurfaceIdle,
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (type == FileEntryType.File) "文件" else "目录",
+                            style = TextStyle(
+                                color = if (selected) LeafGreenDarkColors.CommandHighlight else LeafGreenDarkColors.TextSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
                         )
-                        .border(
-                            width = 1.dp,
-                            color = if (fileSelected) LeafGreenDarkColors.PrimaryGreen else FileCardBorderIdle,
-                            shape = CircleShape,
-                        )
-                        .clickable(fileInteraction, null) {
-                            selectedType = FileEntryType.File
-                            attemptedSubmit = false
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "文件",
-                        style = TextStyle(
-                            color = if (fileSelected) {
-                                LeafGreenDarkColors.CommandHighlight
-                            } else {
-                                LeafGreenDarkColors.TextSecondary
-                            },
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                    )
+                    }
                 }
             }
         }

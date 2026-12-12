@@ -40,6 +40,8 @@ class WorkspaceTest {
         val projects = FileToolSection.Project
         assertEquals(listOf(phone, projects), FileRules.pinnedLocations(home, false, false, true))
         assertEquals(listOf(home, projects), FileRules.pinnedLocations(phone, false, true, true))
+        assertTrue(FileRules.pinnedLocations(home, false, false, atStart = false).isEmpty())
+        assertTrue(FileRules.pinnedLocations(phone, false, true, atStart = false).isEmpty())
         for (systemRoot in listOf(false, true)) {
             val order = if (systemRoot) listOf(home, phone) else listOf(phone, home)
             assertEquals(order, FileRules.pinnedLocations(projects, false, systemRoot, true))
