@@ -18,6 +18,10 @@ android {
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionName = "1.0"
     }
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+    }
     buildFeatures { compose = true }
     val key = System.getenv("APK_KEY")
     if (key != null) {

@@ -1,6 +1,9 @@
 package com.termux.x.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -39,7 +42,7 @@ fun GridToggleIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun ListToggleIcon(color: Color, modifier: Modifier = Modifier) {
-    Icon(Icons.Outlined.ViewList, null, modifier, tint = color)
+    Icon(Icons.AutoMirrored.Outlined.ViewList, null, modifier, tint = color)
 }
 
 @Composable
@@ -89,7 +92,7 @@ fun OpCopyIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun OpMoveScissorsIcon(color: Color, modifier: Modifier = Modifier) {
-    Icon(Icons.Outlined.DriveFileMove, null, modifier, tint = color)
+    Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null, modifier, tint = color)
 }
 
 @Composable
@@ -114,7 +117,7 @@ fun EditToolIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun NotesSortIcon(color: Color, modifier: Modifier = Modifier) {
-    Icon(Icons.Outlined.Sort, null, modifier, tint = color)
+    Icon(Icons.AutoMirrored.Outlined.Sort, null, modifier, tint = color)
 }
 
 @Composable
