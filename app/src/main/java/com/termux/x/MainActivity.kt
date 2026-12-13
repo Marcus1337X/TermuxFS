@@ -8,7 +8,6 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
-import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -29,11 +28,11 @@ import kotlinx.coroutines.*
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
+        AppColors.configure(this)
+        enableEdgeToEdge()
         setContent {
-            TermuxXTheme {
-                Box(Modifier.fillMaxSize().background(LeafGreenDarkColors.TerminalBackground).systemBarsPadding().displayCutoutPadding()) {
+            TermuxFSTheme {
+                Box(Modifier.fillMaxSize().background(AppColors.Surface).systemBarsPadding().displayCutoutPadding()) {
                     Workspace()
                 }
             }
@@ -71,12 +70,12 @@ private fun Workspace() {
                 } catch (e: SecurityException) {
                     message(e.message ?: "无法保存访问权限")
                 }
-            } else message("请选择 Termux 的 HOME 根目录")
+            } else message("请选择 Termux 主目录")
         }
     }
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val shared = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (Environment.isExternalStorageManager()) pending?.invoke() else message("未获得共享存储权限")
+        if (Environment.isExternalStorageManager()) pending?.invoke() else message("未授权访问系统存储")
         pending = null
     }
     fun system(action: () -> Unit) {
@@ -199,10 +198,10 @@ private fun Workspace() {
 
     if (home == null || (failure != null && relative.isEmpty() && section == FileToolSection.Directory)) {
         Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            HomeHouseIcon(LeafGreenDarkColors.AccentAmber, Modifier.size(56.dp))
+            ProjectFolderIcon(MaterialTheme.colorScheme.primary, Modifier.size(68.dp))
             Spacer(Modifier.height(20.dp))
-            Text("TermuxFS", style = MaterialTheme.typography.headlineMedium, color = LeafGreenDarkColors.TextPrimary)
-            Text(failure ?: "请从系统文件选择器的侧栏打开 Termux，选择 HOME 根目录并允许读写。", Modifier.padding(vertical = 20.dp), color = LeafGreenDarkColors.TextSecondary)
+            Text("TermuxFS", style = MaterialTheme.typography.headlineMedium, color = AppColors.OnSurface)
+            Text(failure ?: "从侧栏选择 Termux 主目录", Modifier.padding(vertical = 20.dp), color = AppColors.OnSurfaceVariant)
             Button(onClick = { authorize.launch(null) }) { Text("授权 Termux 主目录") }
         }
         return
@@ -212,7 +211,7 @@ private fun Workspace() {
     if (editing) {
         NotesToolScreen(
             state, extension, selected, { selected = it }, ::switchTab, ::order, { extension = it }, {},
-            { notes, q -> storage.searchContent(notes, q) { message("有 $it 个文件无法搜索正文") } },
+            { notes, q -> storage.searchContent(notes, q) { message("$it 个文件无法搜索正文") } },
             { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
             { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp,

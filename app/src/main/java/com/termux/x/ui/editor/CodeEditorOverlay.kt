@@ -1,7 +1,6 @@
 package com.termux.x.ui.editor
 
 import android.annotation.SuppressLint
-import android.graphics.Color as AndroidColor
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Typeface as AndroidTypeface
 import android.webkit.JavascriptInterface
@@ -62,6 +61,7 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -131,7 +131,7 @@ import com.termux.x.ui.components.UnifiedSheetTokens
 import com.termux.x.ui.components.recessedWell
 import com.termux.x.ui.components.tactileSurface
 import com.termux.x.ui.model.EditorPreferences
-import com.termux.x.ui.theme.LeafGreenDarkColors
+import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -195,6 +195,23 @@ fun CodeEditorOverlay(
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val syntaxBaseCache = remember(documentId) { SyntaxHighlightBaseCache() }
+    val colorScheme = MaterialTheme.colorScheme
+    val syntaxPalette = remember(colorScheme) {
+        EditorSyntaxPalette(
+            keyword = colorScheme.primary,
+            stringLiteral = colorScheme.tertiary,
+            number = colorScheme.secondary,
+            comment = colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+            typeOrTag = colorScheme.secondary,
+            property = colorScheme.primary,
+            searchMatchBg = colorScheme.primary.copy(alpha = 0.18f),
+            searchActiveBg = colorScheme.primary,
+            searchActiveText = colorScheme.onPrimary,
+            selectionMatchBg = colorScheme.primary.copy(alpha = 0.12f),
+            foldEllipsisColor = colorScheme.primary,
+            rainbowBrackets = listOf(colorScheme.primary, colorScheme.tertiary, colorScheme.secondary),
+        )
+    }
 
     LaunchedEffect(Unit) {
         onRequestShowImeWindowMode()
@@ -253,6 +270,7 @@ fun CodeEditorOverlay(
         syntaxBaseCache,
         language,
         editorPrefs.rainbowBrackets,
+        syntaxPalette,
         searchMatches,
         safeActiveMatchIndex,
         selectionMatches,
@@ -264,6 +282,7 @@ fun CodeEditorOverlay(
             searchMatches = searchMatches,
             activeMatchIndex = safeActiveMatchIndex,
             selectionMatches = selectionMatches,
+            palette = syntaxPalette,
         )
     }
 
@@ -582,9 +601,9 @@ fun CodeEditorOverlay(
     val fontSizeSp = with(density) { fontSizeDp.dp.toSp() }
     val lineHeightSp = with(density) { (fontSizeDp * lineHeightMultiplier).dp.toSp() }
 
-    val editorTextStyle = remember(editorFontFamily, fontSizeSp, lineHeightSp) {
+    val editorTextStyle = remember(editorFontFamily, fontSizeSp, lineHeightSp, colorScheme.onSurface) {
         TextStyle(
-            color = LeafGreenDarkColors.TextPrimary,
+            color = colorScheme.onSurface,
             fontFamily = editorFontFamily,
             fontSize = fontSizeSp,
             lineHeight = lineHeightSp,
@@ -592,27 +611,27 @@ fun CodeEditorOverlay(
         )
     }
 
-    val gutterPaint = remember(fontSizePx, gutterTypeface) {
+    val gutterPaint = remember(fontSizePx, gutterTypeface, colorScheme.onSurfaceVariant) {
         AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
             typeface = gutterTypeface
             textSize = fontSizePx
-            color = LeafGreenDarkColors.TextMuted.toArgb()
+            color = colorScheme.onSurfaceVariant.toArgb()
             textAlign = AndroidPaint.Align.RIGHT
         }
     }
-    val gutterActivePaint = remember(fontSizePx, gutterTypeface) {
+    val gutterActivePaint = remember(fontSizePx, gutterTypeface, colorScheme.onSurface) {
         AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
             typeface = AndroidTypeface.create(gutterTypeface, AndroidTypeface.BOLD)
             textSize = fontSizePx
-            color = LeafGreenDarkColors.TextPrimary.toArgb()
+            color = colorScheme.onSurface.toArgb()
             textAlign = AndroidPaint.Align.RIGHT
         }
     }
-    val gutterFoldedPaint = remember(fontSizePx, gutterTypeface) {
+    val gutterFoldedPaint = remember(fontSizePx, gutterTypeface, colorScheme.primary) {
         AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
             typeface = AndroidTypeface.create(gutterTypeface, AndroidTypeface.BOLD)
             textSize = fontSizePx
-            color = LeafGreenDarkColors.AccentPurple.toArgb()
+            color = colorScheme.primary.toArgb()
             textAlign = AndroidPaint.Align.RIGHT
         }
     }
@@ -694,7 +713,7 @@ fun CodeEditorOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(LeafGreenDarkColors.EditorBarBackground),
+            .background(AppColors.SurfaceContainer),
     ) {
 
         Column(
@@ -716,7 +735,7 @@ fun CodeEditorOverlay(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(LeafGreenDarkColors.EditorBackground)
+                    .background(AppColors.Surface)
                     .onSizeChanged { size ->
                         if (size.width > 0 && size.width != bodyWidthPx) bodyWidthPx = size.width
                         if (size.height > 0 && size.height != bodyHeightPx) bodyHeightPx = size.height
@@ -746,13 +765,13 @@ fun CodeEditorOverlay(
                             modifier = Modifier
                                 .width(gutterWidthDp)
                                 .fillMaxHeight()
-                                .background(LeafGreenDarkColors.EditorGutterBackground),
+                                .background(AppColors.SurfaceContainerLow),
                         )
                         Box(
                             modifier = Modifier
                                 .width(dividerWidthDp)
                                 .fillMaxHeight()
-                                .background(LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.65f)),
+                                .background(AppColors.OutlineVariant.copy(alpha = 0.65f)),
                         )
                     }
                 }
@@ -827,7 +846,7 @@ fun CodeEditorOverlay(
                                 val bandTop = layout.getLineTop(vStart) + topPaddingPx
                                 val bandBottom = layout.getLineBottom(vEnd) + topPaddingPx
                                 drawRect(
-                                    color = LeafGreenDarkColors.SurfaceTopHighlight,
+                                    color = AppColors.SurfaceContainerHigh,
                                     topLeft = Offset(0f, bandTop),
                                     size = Size(size.width, (bandBottom - bandTop).coerceAtLeast(1f)),
                                 )
@@ -897,7 +916,7 @@ fun CodeEditorOverlay(
                                 val bandTop = layout.getLineTop(vStart) + topPaddingPx
                                 val bandBottom = layout.getLineBottom(vEnd) + topPaddingPx
                                 drawRect(
-                                    color = LeafGreenDarkColors.SurfaceTopHighlight.copy(alpha = 0.62f),
+                                    color = AppColors.SurfaceContainerHigh.copy(alpha = 0.62f),
                                     topLeft = Offset(0f, bandTop),
                                     size = Size(size.width, (bandBottom - bandTop).coerceAtLeast(1f)),
                                 )
@@ -916,9 +935,9 @@ fun CodeEditorOverlay(
                     ) {
                         if (fieldValue.text.isEmpty()) {
                             Text(
-                                text = "在此输入内容…",
+                                text = "输入内容",
                                 style = editorTextStyle.copy(
-                                    color = LeafGreenDarkColors.TextMuted,
+                                    color = AppColors.OnSurfaceVariant,
                                 ),
                             )
                         }
@@ -928,9 +947,9 @@ fun CodeEditorOverlay(
                                 handleColor = if (fieldValue.selection.collapsed) {
                                     Color.Transparent
                                 } else {
-                                    LeafGreenDarkColors.AccentBlue.copy(alpha = 0.85f)
+                                    AppColors.Primary.copy(alpha = 0.85f)
                                 },
-                                backgroundColor = LeafGreenDarkColors.AccentBlue.copy(alpha = 0.30f),
+                                backgroundColor = AppColors.Primary.copy(alpha = 0.30f),
                             )
                         }
                         CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
@@ -963,7 +982,7 @@ fun CodeEditorOverlay(
                                                 .coerceAtLeast(1f)
                                             val caretTop = rect.top + (rect.height - caretH) * 0.5f
                                             drawRect(
-                                                color = LeafGreenDarkColors.InputCursor,
+                                                color = AppColors.Primary,
                                                 topLeft = Offset(rect.left, caretTop),
                                                 size = Size(1.4.dp.toPx(), caretH),
                                             )
@@ -1016,8 +1035,8 @@ fun CodeEditorOverlay(
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(LeafGreenDarkColors.EditorBarBackground)
-                        .border(width = 0.8.dp, color = LeafGreenDarkColors.SurfaceBorder)
+                        .background(AppColors.SurfaceContainer)
+                        .border(width = 0.8.dp, color = AppColors.OutlineVariant)
                         .padding(vertical = 5.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1028,8 +1047,8 @@ fun CodeEditorOverlay(
                             modifier = Modifier
                                 .height(26.dp)
                                 .clip(CircleShape)
-                                .background(LeafGreenDarkColors.SurfaceTopHighlight)
-                                .border(1.dp, LeafGreenDarkColors.AccentBlue.copy(alpha = 0.55f), CircleShape)
+                                .background(AppColors.SurfaceContainerHigh)
+                                .border(1.dp, AppColors.Primary.copy(alpha = 0.55f), CircleShape)
                                 .clickable(chipInteraction, null) {
                                     val rest = word.drop(prefix.length)
                                     if (rest.isNotEmpty()) insertAtCursor(rest)
@@ -1040,7 +1059,7 @@ fun CodeEditorOverlay(
                             Text(
                                 text = word,
                                 style = TextStyle(
-                                    color = LeafGreenDarkColors.AccentBlue,
+                                    color = AppColors.Primary,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 12.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1143,6 +1162,7 @@ fun CodeEditorOverlay(
                 fileName = fileName,
                 previewKind = previewKind,
                 content = canonicalFullText(),
+                syntaxPalette = syntaxPalette,
                 onClose = { showPreview = false },
             )
         }
@@ -1152,10 +1172,10 @@ fun CodeEditorOverlay(
                 SheetTitleHeader(title = "未保存的更改")
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "当前内容尚未保存，离开将丢失未保存的修改。",
+                    text = "离开前保存更改？",
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
-                        fontFamily = LeafGreenDarkColors.UiFontFamily,
+                        color = AppColors.OnSurfaceVariant,
+                        fontFamily = AppColors.UiFontFamily,
                         fontSize = 13.5.sp,
                         lineHeight = 20.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1164,7 +1184,7 @@ fun CodeEditorOverlay(
                 Spacer(modifier = Modifier.height(16.dp))
                 SheetDualActionButtons(
                     cancelLabel = "放弃更改",
-                    confirmLabel = "保存并离开",
+                    confirmLabel = "保存退出",
                     onCancel = {
                         showUnsavedConfirm = false
                         onLockImeHidden()
@@ -1213,7 +1233,7 @@ private fun EditorTopHeader(
                 contentAlignment = Alignment.Center,
             ) {
                 BackArrowIcon(
-                    color = LeafGreenDarkColors.TextPrimary,
+                    color = AppColors.OnSurface,
                     modifier = Modifier.size(17.dp),
                 )
             }
@@ -1225,8 +1245,8 @@ private fun EditorTopHeader(
                     Text(
                         text = fileName,
                         style = TextStyle(
-                            color = LeafGreenDarkColors.TextPrimary,
-                            fontFamily = LeafGreenDarkColors.UiFontFamily,
+                            color = AppColors.OnSurface,
+                            fontFamily = AppColors.UiFontFamily,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1241,7 +1261,7 @@ private fun EditorTopHeader(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(LeafGreenDarkColors.AccentAmber),
+                                .background(AppColors.Primary),
                         )
                     }
                 }
@@ -1249,8 +1269,8 @@ private fun EditorTopHeader(
                 Text(
                     text = "行 $currentLine/$totalLines 列 $currentCol",
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextMuted,
-                        fontFamily = LeafGreenDarkColors.UiFontFamily,
+                        color = AppColors.OnSurfaceVariant,
+                        fontFamily = AppColors.UiFontFamily,
                         fontSize = 11.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
@@ -1262,7 +1282,7 @@ private fun EditorTopHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.72f)),
+                .background(AppColors.OutlineVariant.copy(alpha = 0.72f)),
         )
     }
 }
@@ -1297,13 +1317,13 @@ private fun EditorSearchAndReplaceBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(LeafGreenDarkColors.EditorBarBackground),
+            .background(AppColors.SurfaceContainer),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.72f)),
+                .background(AppColors.OutlineVariant.copy(alpha = 0.72f)),
         )
         Column(
             modifier = Modifier
@@ -1328,8 +1348,8 @@ private fun EditorSearchAndReplaceBar(
                         Text(
                             text = "查找",
                             style = TextStyle(
-                                color = LeafGreenDarkColors.TextMuted,
-                                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                                color = AppColors.OnSurfaceVariant,
+                                fontFamily = AppColors.UiFontFamily,
                                 fontSize = 12.5.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
@@ -1343,12 +1363,12 @@ private fun EditorSearchAndReplaceBar(
                             .focusRequester(searchFocusRequester),
                         singleLine = true,
                         textStyle = TextStyle(
-                            color = LeafGreenDarkColors.TextPrimary,
+                            color = AppColors.OnSurface,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 13.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
-                        cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
+                        cursorBrush = SolidColor(AppColors.Primary),
                         keyboardOptions = KeyboardOptions(
                             autoCorrectEnabled = false,
                             imeAction = ImeAction.Search,
@@ -1393,8 +1413,8 @@ private fun EditorSearchAndReplaceBar(
                         Text(
                             text = "替换为",
                             style = TextStyle(
-                                color = LeafGreenDarkColors.TextMuted,
-                                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                                color = AppColors.OnSurfaceVariant,
+                                fontFamily = AppColors.UiFontFamily,
                                 fontSize = 12.5.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
@@ -1406,12 +1426,12 @@ private fun EditorSearchAndReplaceBar(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         textStyle = TextStyle(
-                            color = LeafGreenDarkColors.TextPrimary,
+                            color = AppColors.OnSurface,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 13.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
-                        cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
+                        cursorBrush = SolidColor(AppColors.Primary),
                         keyboardOptions = KeyboardOptions(
                             autoCorrectEnabled = false,
                             imeAction = ImeAction.Done,
@@ -1437,7 +1457,7 @@ private fun EditorSearchAndReplaceBar(
                     modifier = Modifier.widthIn(min = 38.dp),
                     textAlign = TextAlign.End,
                     style = TextStyle(
-                        color = if (noMatch) LeafGreenDarkColors.DangerAccent else LeafGreenDarkColors.TextMuted,
+                        color = if (noMatch) AppColors.Error else AppColors.OnSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = if (noMatch) FontWeight.SemiBold else FontWeight.Normal,
@@ -1489,10 +1509,10 @@ private fun SearchTextActionChip(
         modifier = Modifier
             .height(30.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (enabled) LeafGreenDarkColors.SurfaceTopHighlight else LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.5f))
+            .background(if (enabled) AppColors.SurfaceContainerHigh else AppColors.SurfaceContainer.copy(alpha = 0.5f))
             .border(
                 width = 0.9.dp,
-                color = if (enabled) LeafGreenDarkColors.AccentBlue.copy(alpha = 0.65f) else LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.5f),
+                color = if (enabled) AppColors.Primary.copy(alpha = 0.65f) else AppColors.OutlineVariant.copy(alpha = 0.5f),
                 shape = RoundedCornerShape(8.dp),
             )
             .clickable(interaction, null, enabled = enabled, onClick = onClick)
@@ -1502,8 +1522,8 @@ private fun SearchTextActionChip(
         Text(
             text = label,
             style = TextStyle(
-                color = if (enabled) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.TextMuted,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                color = if (enabled) AppColors.Primary else AppColors.OnSurfaceVariant,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1523,10 +1543,10 @@ private fun SearchOptionChip(
         modifier = Modifier
             .height(26.dp)
             .clip(CircleShape)
-            .background(if (selected) LeafGreenDarkColors.SurfaceTopHighlight else Color.Transparent)
+            .background(if (selected) AppColors.SurfaceContainerHigh else Color.Transparent)
             .border(
                 width = 1.dp,
-                color = if (selected) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.SurfaceBorder,
+                color = if (selected) AppColors.Primary else AppColors.OutlineVariant,
                 shape = CircleShape,
             )
             .clickable(interaction, null, onClick = onClick)
@@ -1536,8 +1556,8 @@ private fun SearchOptionChip(
         Text(
             text = label,
             style = TextStyle(
-                color = if (selected) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.TextSecondary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                color = if (selected) AppColors.Primary else AppColors.OnSurfaceVariant,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 11.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1555,18 +1575,18 @@ private fun SearchNavIconButton(
     icon: @Composable (Color) -> Unit,
 ) {
     val color = when {
-        !enabled -> LeafGreenDarkColors.TextMuted
-        highlighted -> LeafGreenDarkColors.AccentBlue
-        else -> LeafGreenDarkColors.TextPrimary
+        !enabled -> AppColors.OnSurfaceVariant
+        highlighted -> AppColors.Primary
+        else -> AppColors.OnSurface
     }
     Box(
         modifier = Modifier
             .size(30.dp)
             .clip(CircleShape)
-            .background(LeafGreenDarkColors.SurfaceTopHighlight.copy(alpha = if (enabled) 0.9f else 0.45f))
+            .background(AppColors.SurfaceContainerHigh.copy(alpha = if (enabled) 0.9f else 0.45f))
             .border(
                 width = 0.9.dp,
-                color = if (highlighted) LeafGreenDarkColors.AccentBlue.copy(alpha = 0.7f) else LeafGreenDarkColors.SurfaceBorder,
+                color = if (highlighted) AppColors.Primary.copy(alpha = 0.7f) else AppColors.OutlineVariant,
                 shape = CircleShape,
             )
             .clickable(interaction, null, enabled = enabled, onClick = onClick),
@@ -1594,13 +1614,13 @@ private fun EditorBottomActionBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.72f)),
+                .background(AppColors.OutlineVariant.copy(alpha = 0.72f)),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
-                .background(LeafGreenDarkColors.EditorBarBackground)
+                .background(AppColors.SurfaceContainer)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1608,14 +1628,14 @@ private fun EditorBottomActionBar(
             EditorToolButton(
                 enabled = true,
                 highlighted = searchActive,
-                highlightColor = LeafGreenDarkColors.AccentBlue,
+                highlightColor = AppColors.Primary,
                 onClick = onSearchClick,
             ) { color -> SearchLensIcon(color, Modifier.size(19.dp)) }
 
             EditorToolButton(
                 enabled = true,
                 highlighted = previewSupported,
-                highlightColor = LeafGreenDarkColors.AccentPurple,
+                highlightColor = AppColors.Tertiary,
                 muted = !previewSupported,
                 onClick = onPreviewClick,
             ) { color -> PreviewPlayIcon(color, Modifier.size(19.dp)) }
@@ -1633,7 +1653,7 @@ private fun EditorBottomActionBar(
             EditorToolButton(
                 enabled = isDirty,
                 highlighted = isDirty,
-                highlightColor = LeafGreenDarkColors.AccentBlue,
+                highlightColor = AppColors.Primary,
                 showBadgeDot = isDirty,
                 onClick = onSaveClick,
             ) { color -> SaveDiskIcon(color, Modifier.size(19.dp)) }
@@ -1645,7 +1665,7 @@ private fun EditorBottomActionBar(
 private fun EditorToolButton(
     enabled: Boolean,
     highlighted: Boolean = false,
-    highlightColor: Color = LeafGreenDarkColors.AccentBlue,
+    highlightColor: Color = AppColors.Primary,
     muted: Boolean = false,
     showBadgeDot: Boolean = false,
     onClick: () -> Unit,
@@ -1653,9 +1673,9 @@ private fun EditorToolButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val contentColor = when {
-        !enabled || muted -> LeafGreenDarkColors.TextMuted.copy(alpha = 0.65f)
+        !enabled || muted -> AppColors.OnSurfaceVariant.copy(alpha = 0.65f)
         highlighted -> highlightColor
-        else -> LeafGreenDarkColors.TextPrimary
+        else -> AppColors.OnSurface
     }
 
     Box(
@@ -1674,7 +1694,7 @@ private fun EditorToolButton(
                         .align(Alignment.TopEnd)
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(LeafGreenDarkColors.AccentAmber),
+                        .background(AppColors.Primary),
                 )
             }
         }
@@ -1694,10 +1714,10 @@ fun EditorLiveSettingsSheet(
         SheetTitleHeader(title = "编辑器设置")
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "此设置同时对通过目录或项目编辑的文件生效",
+            text = "适用于所有文件",
             style = TextStyle(
-                color = LeafGreenDarkColors.TextMuted,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                color = AppColors.OnSurfaceVariant,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 11.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -1747,7 +1767,7 @@ fun EditorLiveSettingsSheet(
                 onSelect = { draftPrefs = draftPrefs.copy(autosaveDelayMs = it) },
             )
 
-            HorizontalDivider(color = LeafGreenDarkColors.HairlineSeparator)
+            HorizontalDivider(color = AppColors.OutlineVariant)
 
             EditorBooleanToggleRow("自动换行", draftPrefs.wordWrap) { draftPrefs = draftPrefs.copy(wordWrap = it) }
             EditorBooleanToggleRow("显示行号", draftPrefs.showLineNumbers) { draftPrefs = draftPrefs.copy(showLineNumbers = it) }
@@ -1792,8 +1812,8 @@ private fun EditorOptionStepperRow(
             text = label,
             modifier = Modifier.weight(1f),
             style = TextStyle(
-                color = LeafGreenDarkColors.TextPrimary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                color = AppColors.OnSurface,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 13.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -1806,15 +1826,15 @@ private fun EditorOptionStepperRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(LeafGreenDarkColors.SurfaceTopHighlight)
-                    .border(1.dp, LeafGreenDarkColors.SurfaceBorder, CircleShape)
+                    .background(AppColors.SurfaceContainerHigh)
+                    .border(1.dp, AppColors.OutlineVariant, CircleShape)
                     .clickable(decInteraction, null, enabled = canDecrease, onClick = onDecrease),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "−",
                     style = TextStyle(
-                        color = if (canDecrease) LeafGreenDarkColors.TextPrimary else LeafGreenDarkColors.TextMuted,
+                        color = if (canDecrease) AppColors.OnSurface else AppColors.OnSurfaceVariant,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
@@ -1825,7 +1845,7 @@ private fun EditorOptionStepperRow(
                 modifier = Modifier.widthIn(min = 48.dp),
                 textAlign = TextAlign.Center,
                 style = TextStyle(
-                    color = LeafGreenDarkColors.AccentBlue,
+                    color = AppColors.Primary,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1836,15 +1856,15 @@ private fun EditorOptionStepperRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(LeafGreenDarkColors.SurfaceTopHighlight)
-                    .border(1.dp, LeafGreenDarkColors.SurfaceBorder, CircleShape)
+                    .background(AppColors.SurfaceContainerHigh)
+                    .border(1.dp, AppColors.OutlineVariant, CircleShape)
                     .clickable(incInteraction, null, enabled = canIncrease, onClick = onIncrease),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "+",
                     style = TextStyle(
-                        color = if (canIncrease) LeafGreenDarkColors.TextPrimary else LeafGreenDarkColors.TextMuted,
+                        color = if (canIncrease) AppColors.OnSurface else AppColors.OnSurfaceVariant,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
@@ -1871,8 +1891,8 @@ private fun <T> EditorSegmentedChoiceRow(
             text = label,
             modifier = Modifier.weight(1f),
             style = TextStyle(
-                color = LeafGreenDarkColors.TextPrimary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                color = AppColors.OnSurface,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 13.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -1885,10 +1905,10 @@ private fun <T> EditorSegmentedChoiceRow(
                     modifier = Modifier
                         .height(28.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) LeafGreenDarkColors.SurfaceTopHighlight else LeafGreenDarkColors.InputBackground)
+                        .background(if (isSelected) AppColors.SurfaceContainerHigh else AppColors.Surface)
                         .border(
                             1.dp,
-                            if (isSelected) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.SurfaceBorder,
+                            if (isSelected) AppColors.Primary else AppColors.OutlineVariant,
                             CircleShape,
                         )
                         .clickable(interaction, null) { onSelect(value) }
@@ -1898,7 +1918,7 @@ private fun <T> EditorSegmentedChoiceRow(
                     Text(
                         text = text,
                         style = TextStyle(
-                            color = if (isSelected) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.TextSecondary,
+                            color = if (isSelected) AppColors.Primary else AppColors.OnSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.5.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -1929,8 +1949,8 @@ private fun EditorBooleanToggleRow(
             text = label,
             modifier = Modifier.weight(1f),
             style = TextStyle(
-                color = LeafGreenDarkColors.TextPrimary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                color = AppColors.OnSurface,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 13.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -1940,10 +1960,10 @@ private fun EditorBooleanToggleRow(
                 .width(42.dp)
                 .height(24.dp)
                 .clip(CircleShape)
-                .background(if (checked) LeafGreenDarkColors.AccentBlue.copy(alpha = 0.28f) else LeafGreenDarkColors.InputBackground)
+                .background(if (checked) AppColors.Primary.copy(alpha = 0.28f) else AppColors.Surface)
                 .border(
                     1.dp,
-                    if (checked) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.SurfaceBorder,
+                    if (checked) AppColors.Primary else AppColors.OutlineVariant,
                     CircleShape,
                 )
                 .padding(3.dp),
@@ -1953,7 +1973,7 @@ private fun EditorBooleanToggleRow(
                 modifier = Modifier
                     .size(16.dp)
                     .clip(CircleShape)
-                    .background(if (checked) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.TextMuted),
+                    .background(if (checked) AppColors.Primary else AppColors.OnSurfaceVariant),
             )
         }
     }
@@ -1970,6 +1990,7 @@ private fun EditorPreviewOverlay(
     fileName: String,
     previewKind: EditorPreviewKind,
     content: String,
+    syntaxPalette: EditorSyntaxPalette,
     onClose: () -> Unit,
 ) {
     var refreshSeed by remember { mutableIntStateOf(0) }
@@ -1983,7 +2004,7 @@ private fun EditorPreviewOverlay(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(LeafGreenDarkColors.TerminalBackground)
+            .background(AppColors.Surface)
             .statusBarsPadding()
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
@@ -2000,12 +2021,12 @@ private fun EditorPreviewOverlay(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.72f))
+                    .background(AppColors.SurfaceContainer.copy(alpha = 0.72f))
                     .border(1.dp, UnifiedSheetTokens.SubtleBorder, CircleShape)
                     .clickable(backInteraction, null, onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
-                BackArrowIcon(LeafGreenDarkColors.CommandHighlight, Modifier.size(18.dp))
+                BackArrowIcon(AppColors.Primary, Modifier.size(18.dp))
             }
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -2014,7 +2035,7 @@ private fun EditorPreviewOverlay(
                 Text(
                     text = "预览 · $fileName",
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextPrimary,
+                        color = AppColors.OnSurface,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -2032,7 +2053,7 @@ private fun EditorPreviewOverlay(
                         EditorPreviewKind.None -> ""
                     },
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
+                        color = AppColors.OnSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -2047,11 +2068,11 @@ private fun EditorPreviewOverlay(
                         .height(32.dp)
                         .clip(CircleShape)
                         .background(
-                            if (showConsole) LeafGreenDarkColors.SurfaceContainer else UnifiedSheetTokens.InnerCardBg,
+                            if (showConsole) AppColors.SurfaceContainer else UnifiedSheetTokens.InnerCardBg,
                         )
                         .border(
                             1.dp,
-                            if (showConsole) LeafGreenDarkColors.PrimaryGreen else UnifiedSheetTokens.SubtleBorder,
+                            if (showConsole) AppColors.Primary else UnifiedSheetTokens.SubtleBorder,
                             CircleShape,
                         )
                         .clickable(consoleBtnInteraction, null) { showConsole = !showConsole }
@@ -2061,7 +2082,7 @@ private fun EditorPreviewOverlay(
                     Text(
                         text = "日志(${consoleLogs.size})",
                         style = TextStyle(
-                            color = if (showConsole) LeafGreenDarkColors.CommandHighlight else LeafGreenDarkColors.TextSecondary,
+                            color = if (showConsole) AppColors.Primary else AppColors.OnSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.5.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -2076,7 +2097,7 @@ private fun EditorPreviewOverlay(
                 modifier = Modifier
                     .height(32.dp)
                     .clip(CircleShape)
-                    .background(LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.72f))
+                    .background(AppColors.SurfaceContainer.copy(alpha = 0.72f))
                     .border(1.dp, UnifiedSheetTokens.SubtleBorder, CircleShape)
                     .clickable(refreshInteraction, null) {
                         consoleLogs.clear()
@@ -2088,7 +2109,7 @@ private fun EditorPreviewOverlay(
                 Text(
                     text = "刷新",
                     style = TextStyle(
-                        color = LeafGreenDarkColors.CommandHighlight,
+                        color = AppColors.Primary,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.5.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -2101,7 +2122,7 @@ private fun EditorPreviewOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(LeafGreenDarkColors.SurfaceContainer),
+                .background(AppColors.SurfaceContainer),
         )
 
         if (previewKind == EditorPreviewKind.Markdown) {
@@ -2114,7 +2135,7 @@ private fun EditorPreviewOverlay(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(blocks) { block ->
-                    MarkdownBlockView(block = block)
+                    MarkdownBlockView(block = block, syntaxPalette = syntaxPalette)
                 }
             }
         } else {
@@ -2137,7 +2158,7 @@ private fun EditorPreviewOverlay(
                     .fillMaxWidth(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        setBackgroundColor(AndroidColor.parseColor("#262B35"))
+                        setBackgroundColor(AppColors.Surface.toArgb())
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = false
                         settings.allowFileAccess = false
@@ -2197,8 +2218,8 @@ private fun EditorPreviewOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp)
-                        .background(LeafGreenDarkColors.EditorBarBackground)
-                        .border(1.dp, LeafGreenDarkColors.SurfaceBorder),
+                        .background(AppColors.SurfaceContainer)
+                        .border(1.dp, AppColors.OutlineVariant),
                 ) {
                     Row(
                         modifier = Modifier
@@ -2208,9 +2229,9 @@ private fun EditorPreviewOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Console 控制台",
+                            text = "控制台",
                             style = TextStyle(
-                                color = LeafGreenDarkColors.CommandHighlight,
+                                color = AppColors.Primary,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -2222,7 +2243,7 @@ private fun EditorPreviewOverlay(
                             text = "清空",
                             modifier = Modifier.clickable(clearInteraction, null) { consoleLogs.clear() },
                             style = TextStyle(
-                                color = LeafGreenDarkColors.TextSecondary,
+                                color = AppColors.OnSurfaceVariant,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.5.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -2233,7 +2254,7 @@ private fun EditorPreviewOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(LeafGreenDarkColors.SurfaceContainer),
+                            .background(AppColors.SurfaceContainer),
                     )
                     if (consoleLogs.isEmpty()) {
                         Box(
@@ -2241,9 +2262,9 @@ private fun EditorPreviewOverlay(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "暂无控制台输出",
+                                text = "暂无输出",
                                 style = TextStyle(
-                                    color = LeafGreenDarkColors.TextSecondary,
+                                    color = AppColors.OnSurfaceVariant,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 12.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -2259,8 +2280,8 @@ private fun EditorPreviewOverlay(
                             items(consoleLogs) { entry ->
                                 val levelColor = when (entry.level) {
                                     "error" -> UnifiedSheetTokens.DangerAccent
-                                    "warn" -> EditorSyntaxPalette.StringLiteral
-                                    else -> LeafGreenDarkColors.TextPrimary
+                                    "warn" -> syntaxPalette.stringLiteral
+                                    else -> AppColors.OnSurface
                                 }
                                 Text(
                                     text = "[${entry.level}] ${entry.message}",
@@ -2316,13 +2337,13 @@ private fun buildSandboxedPreviewHtml(kind: EditorPreviewKind, raw: String): Str
               <meta charset="UTF-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1.0" />
               <style>
-                body { margin: 0; padding: 20px; background: #262B35; color: #8C97AE; font-family: monospace; font-size: 13px; }
-                .box { padding: 14px; border-radius: 12px; background: #282E3D; border: 1px solid #7AA2F7; color: #E6EDF7; }
+                body { margin: 0; padding: 20px; background: transparent; color: #${AppColors.OnSurface.toArgb().toUInt().toString(16).takeLast(6)}; font-family: monospace; font-size: 13px; }
+                .box { padding: 14px; }
               </style>
               $consoleBridge
             </head>
             <body>
-              <div class="box">JavaScript 宿主已执行，请在下方 Console 查看输出结果。</div>
+              <div class="box">JavaScript 预览</div>
               <script>
                 try {
                   $safeJs
@@ -2346,7 +2367,7 @@ private fun buildSandboxedPreviewHtml(kind: EditorPreviewKind, raw: String): Str
 }
 
 @Composable
-private fun MarkdownBlockView(block: MarkdownBlock) {
+private fun MarkdownBlockView(block: MarkdownBlock, syntaxPalette: EditorSyntaxPalette) {
     when (block) {
         is MarkdownBlock.Heading -> {
             val fontSize = when (block.level) {
@@ -2356,9 +2377,9 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                 else -> 14.5.sp
             }
             Text(
-                text = buildMarkdownInlineText(block.text),
+                text = buildMarkdownInlineText(block.text, syntaxPalette.number),
                 style = TextStyle(
-                    color = LeafGreenDarkColors.CommandHighlight,
+                    color = AppColors.Primary,
                     fontFamily = FontFamily.Monospace,
                     fontSize = fontSize,
                     fontWeight = FontWeight.SemiBold,
@@ -2368,20 +2389,20 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
         }
         is MarkdownBlock.CodeBlock -> {
             val highlighted = remember(block.code, block.language) {
-                CodeSyntaxHighlighter.highlight(block.code, block.language)
+                CodeSyntaxHighlighter.highlight(block.code, block.language, palette = syntaxPalette)
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(UnifiedSheetTokens.CardShape)
-                    .background(LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.55f))
+                    .background(AppColors.SurfaceContainer.copy(alpha = 0.55f))
                     .border(1.dp, UnifiedSheetTokens.SubtleBorder, UnifiedSheetTokens.CardShape)
                     .padding(12.dp),
             ) {
                 Text(
                     text = block.languageLabel,
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
+                        color = AppColors.OnSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -2392,7 +2413,7 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                     text = highlighted,
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextPrimary,
+                        color = AppColors.OnSurface,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.5.sp,
                         lineHeight = 19.sp,
@@ -2414,13 +2435,13 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                         .width(3.dp)
                         .height(20.dp)
                         .clip(CircleShape)
-                        .background(LeafGreenDarkColors.PrimaryGreen),
+                        .background(AppColors.Primary),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = buildMarkdownInlineText(block.text),
+                    text = buildMarkdownInlineText(block.text, syntaxPalette.number),
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
+                        color = AppColors.OnSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
@@ -2440,11 +2461,11 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                         .size(16.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(
-                            if (block.checked) LeafGreenDarkColors.SurfaceContainer else Color.Transparent,
+                            if (block.checked) AppColors.SurfaceContainer else Color.Transparent,
                         )
                         .border(
                             1.dp,
-                            if (block.checked) LeafGreenDarkColors.PrimaryGreen else UnifiedSheetTokens.SubtleBorder,
+                            if (block.checked) AppColors.Primary else UnifiedSheetTokens.SubtleBorder,
                             RoundedCornerShape(4.dp),
                         ),
                     contentAlignment = Alignment.Center,
@@ -2453,7 +2474,7 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                         Text(
                             text = "✓",
                             style = TextStyle(
-                                color = LeafGreenDarkColors.CommandHighlight,
+                                color = AppColors.Primary,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -2462,9 +2483,9 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                     }
                 }
                 Text(
-                    text = buildMarkdownInlineText(block.text),
+                    text = buildMarkdownInlineText(block.text, syntaxPalette.number),
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextPrimary,
+                        color = AppColors.OnSurface,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.5.sp,
                         lineHeight = 20.sp,
@@ -2481,7 +2502,7 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                 Text(
                     text = block.bullet,
                     style = TextStyle(
-                        color = LeafGreenDarkColors.CommandHighlight,
+                        color = AppColors.Primary,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.5.sp,
                         lineHeight = 20.sp,
@@ -2489,9 +2510,9 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                     ),
                 )
                 Text(
-                    text = buildMarkdownInlineText(block.text),
+                    text = buildMarkdownInlineText(block.text, syntaxPalette.number),
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextPrimary,
+                        color = AppColors.OnSurface,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.5.sp,
                         lineHeight = 20.sp,
@@ -2505,14 +2526,14 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(LeafGreenDarkColors.SurfaceContainer),
+                    .background(AppColors.SurfaceContainer),
             )
         }
         is MarkdownBlock.Paragraph -> {
             Text(
-                text = buildMarkdownInlineText(block.text),
+                text = buildMarkdownInlineText(block.text, syntaxPalette.number),
                 style = TextStyle(
-                    color = LeafGreenDarkColors.TextPrimary,
+                    color = AppColors.OnSurface,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.5.sp,
                     lineHeight = 21.sp,

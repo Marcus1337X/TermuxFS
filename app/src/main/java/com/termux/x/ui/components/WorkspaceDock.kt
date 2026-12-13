@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.x.ui.model.NoteGroup
 import com.termux.x.ui.model.ToolsSubTool
-import com.termux.x.ui.theme.LeafGreenDarkColors as Palette
+import com.termux.x.ui.theme.AppColors as Palette
 
 @Composable
 private fun DockRow(
@@ -47,14 +47,14 @@ private fun DockItem(
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
     Column(
-        modifier.heightIn(min = 48.dp).padding(vertical = 4.dp),
+        modifier.heightIn(min = 56.dp).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        icon(tint, Modifier.size(19.dp))
+        icon(tint, Modifier.size(23.dp))
         Text(
             label, color = tint, fontWeight = FontWeight.Medium,
-            fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -86,16 +86,16 @@ internal fun PickerActions(
 ) {
     Row(
         modifier.width(216.dp)
-            .tactileSurface(CircleShape, Palette.FloatingButtonTop, Palette.FloatingButtonBottom),
+            .tactileSurface(CircleShape, Palette.SurfaceContainerHigh),
     ) {
         val button = Modifier.weight(1f)
-        DockAction("根目录", Palette.TextPrimary, onRoot, button, canReturnRoot) { tint, size ->
+        DockAction("根目录", Palette.OnSurface, onRoot, button, canReturnRoot) { tint, size ->
             FileFolderIcon(tint, size)
         }
-        DockAction("上一级", Palette.TextPrimary, onUp, button, canReturnUp) { tint, size ->
+        DockAction("上一级", Palette.OnSurface, onUp, button, canReturnUp) { tint, size ->
             ReturnUpLevelIcon(tint, size)
         }
-        DockAction("新建", Palette.AccentBlue, onCreate, button, canCreate) { tint, size ->
+        DockAction("新建", Palette.Primary, onCreate, button, canCreate) { tint, size ->
             PlusActionIcon(tint, size)
         }
     }
@@ -132,12 +132,12 @@ internal fun DirectoryActions(onRoot: () -> Unit, onUp: () -> Unit) {
     DockRow(
         modifier = Modifier,
         left = {
-            DockAction("根目录", Palette.TextPrimary, onRoot) { tint, size ->
+            DockAction("根目录", Palette.OnSurface, onRoot) { tint, size ->
                 FileFolderIcon(tint, size)
             }
         },
         right = {
-            DockAction("上一级", Palette.TextPrimary, onUp) { tint, size ->
+            DockAction("上一级", Palette.OnSurface, onUp) { tint, size ->
                 ReturnUpLevelIcon(tint, size)
             }
         },
@@ -149,13 +149,10 @@ internal fun DirectoryActions(onRoot: () -> Unit, onUp: () -> Unit) {
 internal fun GroupAction(name: String, onClick: () -> Unit) {
     DockAction(
         if (name == NoteGroup.AllGroup.name) "分组" else name,
-        Palette.AccentAmber, onClick,
+        Palette.Primary, onClick,
         Modifier.semantics { stateDescription = "当前分组，$name" },
     ) { tint, size ->
-        Box(size) {
-            FileFolderIcon(tint.darken(0.4f), Modifier.size(16.dp).align(Alignment.TopEnd))
-            FileFolderIcon(tint, Modifier.size(16.dp).align(Alignment.BottomStart))
-        }
+        GroupIcon(tint, size)
     }
 }
 
@@ -168,13 +165,13 @@ internal fun WorkspaceDock(
     left: @Composable () -> Unit,
 ) {
     val shape = if (directoryActions == null) CircleShape else DirectoryDockShape
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp).recessedWell(shape)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp).recessedWell(shape)) {
         directoryActions?.invoke()
         DockRow(
             modifier = Modifier,
             left = left,
             right = {
-                DockAction("新建", Palette.AccentBlue, onCreate) { tint, size ->
+                DockAction("新建", Palette.Primary, onCreate) { tint, size ->
                     PlusActionIcon(tint, size)
                 }
             },
@@ -184,18 +181,14 @@ internal fun WorkspaceDock(
                 val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
                 Box(Modifier.matchParentSize()) {
                     Box(
-                        Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(3.dp)
-                            .tactileSurface(CircleShape, Palette.CapsuleSliderTop, Palette.CapsuleSliderBottom)
+                        Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 2.dp, vertical = 5.dp)
+                            .tactileSurface(CircleShape, Palette.SecondaryContainer)
                     )
                 }
                 Row(Modifier.fillMaxWidth().selectableGroup()) {
                     ToolsSubTool.entries.forEach { tool ->
                         val selected = active == tool
-                        val tint = if (!selected) Palette.TextSecondary else when (tool) {
-                            ToolsSubTool.Files -> Palette.AccentAmber
-                            ToolsSubTool.Projects -> Palette.AccentPurple
-                            ToolsSubTool.Notes -> Palette.AccentCyan
-                        }
+                        val tint = if (selected) Palette.OnSecondaryContainer else Palette.OnSurfaceVariant
                         DockItem(
                             tool.title, tint,
                             Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onSelect(tool) }),

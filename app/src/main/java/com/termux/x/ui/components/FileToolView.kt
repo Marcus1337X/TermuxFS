@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,9 +29,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,9 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -66,7 +69,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -89,19 +91,15 @@ import com.termux.x.ui.model.FileToolSection
 import com.termux.x.ui.model.FileTypeFilter
 import com.termux.x.ui.model.FileViewMode
 import com.termux.x.ui.model.ToolsSubTool
-import com.termux.x.ui.theme.LeafGreenDarkColors
+import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runInterruptible
 
-private val FileCardSurfaceIdle = LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.50f)
-private val FileCardBorderIdle = LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.72f)
-private val FileActionDisabledBg = LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.24f)
-private val FileActionDisabledColor = LeafGreenDarkColors.TextSecondary.copy(alpha = 0.36f)
-private val FilePathBarBg = LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.62f)
-private val FileSelectionUncheckedDot = LeafGreenDarkColors.TextSecondary.copy(alpha = 0.50f)
-private val FileDeleteAccent = LeafGreenDarkColors.DangerAccent
+private val FileCardSurfaceIdle get() = AppColors.SurfaceContainer.copy(alpha = 0.50f)
+private val FileActionDisabledBg get() = AppColors.SurfaceContainer.copy(alpha = 0.24f)
+private val FileActionDisabledColor get() = AppColors.OnSurfaceVariant.copy(alpha = 0.36f)
+private val FileSelectionUncheckedDot get() = AppColors.OnSurfaceVariant.copy(alpha = 0.50f)
+private val FileDeleteAccent get() = AppColors.Error
 
 @Composable
 fun FileToolScreen(
@@ -274,7 +272,7 @@ fun FileToolScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(LeafGreenDarkColors.TerminalBackground)
+            .background(AppColors.Surface)
             .clickable(
                 interactionSource = rootBlankInteraction,
                 indication = null,
@@ -306,7 +304,7 @@ fun FileToolScreen(
             onSelectTypeFilter = onTypeFilterChange,
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
         FilePathBar(
             section = section,
@@ -324,27 +322,19 @@ fun FileToolScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        val searchFocus = remember { FocusRequester() }
         val searchBarConsumeInteraction = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
-                .height(50.dp)
-                .recessedWell(shape = RoundedCornerShape(15.dp))
-                .clickable(searchBarConsumeInteraction, null, onClick = {})
+                .height(54.dp)
+                .recessedWell(shape = CircleShape)
+                .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SquircleIconBadge(
-                tintColor = LeafGreenDarkColors.AccentBlue,
-                size = 34.dp,
-                cornerRadius = 10.dp,
-            ) {
-                NotesSearchIcon(
-                    color = LeafGreenDarkColors.AccentBlue,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+            NotesSearchIcon(AppColors.OnSurfaceVariant, Modifier.size(24.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Box(
                 modifier = Modifier.weight(1f),
@@ -352,11 +342,11 @@ fun FileToolScreen(
             ) {
                 if (searchQuery.isEmpty()) {
                     Text(
-                        text = "搜索文件或目录",
+                        text = if (isProjectRoot) "搜索项目" else "搜索文件或目录",
                         style = TextStyle(
-                            color = LeafGreenDarkColors.TextMuted,
-                            fontFamily = LeafGreenDarkColors.UiFontFamily,
-                            fontSize = 13.5.sp,
+                            color = AppColors.OnSurfaceVariant,
+                            fontFamily = AppColors.UiFontFamily,
+                            fontSize = 14.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         maxLines = 1,
@@ -369,7 +359,7 @@ fun FileToolScreen(
                         searchQuery = it
                         onSelectedIdsChange(emptySet())
                     },
-                    modifier = Modifier
+                    modifier = Modifier.focusRequester(searchFocus)
                         .fillMaxWidth()
                         .onFocusChanged {
                             isSearchFocused = it.isFocused
@@ -377,12 +367,12 @@ fun FileToolScreen(
                         },
                     singleLine = true,
                     textStyle = TextStyle(
-                        color = LeafGreenDarkColors.TextPrimary,
-                        fontFamily = LeafGreenDarkColors.UiFontFamily,
+                        color = AppColors.OnSurface,
+                        fontFamily = AppColors.UiFontFamily,
                         fontSize = 14.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
-                    cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
+                    cursorBrush = SolidColor(AppColors.Primary),
                 )
             }
             if (searchQuery.isNotEmpty()) {
@@ -396,8 +386,8 @@ fun FileToolScreen(
                             onSelectedIdsChange(emptySet())
                         },
                     style = TextStyle(
-                        color = LeafGreenDarkColors.AccentBlue,
-                        fontFamily = LeafGreenDarkColors.UiFontFamily,
+                        color = AppColors.Primary,
+                        fontFamily = AppColors.UiFontFamily,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -407,9 +397,9 @@ fun FileToolScreen(
             Spacer(modifier = Modifier.width(6.dp))
             val excludeInteraction = remember { MutableInteractionSource() }
             val excludeAccent = when (searchExcludeMode) {
-                FileSearchExcludeMode.None -> LeafGreenDarkColors.TextSecondary
-                FileSearchExcludeMode.ExcludeDirectories -> LeafGreenDarkColors.AccentBlue
-                FileSearchExcludeMode.ExcludeFiles -> LeafGreenDarkColors.AccentAmber
+                FileSearchExcludeMode.None -> AppColors.OnSurfaceVariant
+                FileSearchExcludeMode.ExcludeDirectories -> AppColors.Primary
+                FileSearchExcludeMode.ExcludeFiles -> AppColors.Primary
             }
             Box(
                 modifier = Modifier
@@ -417,19 +407,10 @@ fun FileToolScreen(
                     .clip(CircleShape)
                     .background(
                         if (searchExcludeMode == FileSearchExcludeMode.None) {
-                            LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.55f)
+                            AppColors.SurfaceContainer.copy(alpha = 0.55f)
                         } else {
                             excludeAccent.copy(alpha = 0.16f)
                         },
-                    )
-                    .border(
-                        width = 0.85.dp,
-                        color = if (searchExcludeMode == FileSearchExcludeMode.None) {
-                            LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.72f)
-                        } else {
-                            excludeAccent.copy(alpha = 0.62f)
-                        },
-                        shape = CircleShape,
                     )
                     .clickable(excludeInteraction, null) {
                         searchExcludeMode = searchExcludeMode.next()
@@ -442,8 +423,8 @@ fun FileToolScreen(
                     text = searchExcludeMode.label,
                     style = TextStyle(
                         color = excludeAccent,
-                        fontFamily = LeafGreenDarkColors.UiFontFamily,
-                        fontSize = 11.5.sp,
+                        fontFamily = AppColors.UiFontFamily,
+                        fontSize = 12.sp,
                         fontWeight = if (searchExcludeMode == FileSearchExcludeMode.None) FontWeight.Medium else FontWeight.SemiBold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
@@ -486,20 +467,20 @@ fun FileToolScreen(
                             isSearching && searchError != null -> searchError
                             !isSearching && directoryError != null -> directoryError
                             isSearching && typeFilter != FileTypeFilter.All ->
-                                "未找到匹配的「${typeFilter.label}」文件"
+                                "未找到「${typeFilter.label}」文件"
                             isSearching ->
-                                "未找到匹配的文件或目录"
+                                "未找到匹配项"
                             typeFilter != FileTypeFilter.All ->
-                                "当前筛选下暂无「${typeFilter.label}」文件"
+                                "暂无「${typeFilter.label}」文件"
                             else ->
-                                "空目录"
+                                if (isProjectRoot) "暂无项目" else "空目录"
                         }
                         Text(
                             text = emptyText,
                             style = TextStyle(
-                                color = LeafGreenDarkColors.TextSecondary,
-                                fontFamily = LeafGreenDarkColors.UiFontFamily,
-                                fontSize = 13.5.sp,
+                                color = AppColors.OnSurfaceVariant,
+                                fontFamily = AppColors.UiFontFamily,
+                                fontSize = 14.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
                         )
@@ -508,10 +489,10 @@ fun FileToolScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(LeafGreenDarkColors.AccentBlue.copy(alpha = 0.14f))
+                                    .background(AppColors.Primary.copy(alpha = 0.14f))
                                     .border(
                                         0.85.dp,
-                                        LeafGreenDarkColors.AccentBlue.copy(alpha = 0.55f),
+                                        AppColors.Primary.copy(alpha = 0.55f),
                                         CircleShape,
                                     )
                                     .clickable(resetInteraction, null) {
@@ -522,8 +503,8 @@ fun FileToolScreen(
                                 Text(
                                     text = "显示全部",
                                     style = TextStyle(
-                                        color = LeafGreenDarkColors.AccentBlue,
-                                        fontFamily = LeafGreenDarkColors.UiFontFamily,
+                                        color = AppColors.Primary,
+                                        fontFamily = AppColors.UiFontFamily,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -605,10 +586,10 @@ fun FileToolScreen(
                 }),
             ) {
                 when (section) {
-                    FileToolSection.Directory -> DockAction("应用", LeafGreenDarkColors.AccentAmber, onStorageSwitch) { tint, size ->
+                    FileToolSection.Directory -> DockAction("应用", AppColors.Primary, onStorageSwitch) { tint, size ->
                         HomeHouseIcon(tint, size)
                     }
-                    FileToolSection.SystemStorage -> DockAction("系统", LeafGreenDarkColors.AccentBlue, onStorageSwitch) { tint, size ->
+                    FileToolSection.SystemStorage -> DockAction("系统", AppColors.Primary, onStorageSwitch) { tint, size ->
                         SystemStorageIcon(tint, size)
                     }
                     FileToolSection.Project -> Unit
@@ -628,21 +609,20 @@ private fun FileToolTopHeader(
     onSelectSortOrder: (EntrySortOrder) -> Unit,
     onSelectTypeFilter: (FileTypeFilter) -> Unit,
 ) {
-    val toggleShape = remember { RoundedCornerShape(11.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(36.dp),
+            .height(52.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = sectionTitle,
-            color = LeafGreenDarkColors.TextPrimary,
-            fontFamily = LeafGreenDarkColors.UiFontFamily,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Bold,
+            color = AppColors.OnSurface,
+            fontFamily = AppColors.UiFontFamily,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Medium,
         )
 
         Row(
@@ -652,24 +632,24 @@ private fun FileToolTopHeader(
             val toggleInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .tactileSurface(shape = toggleShape, elevation = 3.dp)
+                    .size(48.dp).clip(CircleShape)
                     .clickable(
                         interactionSource = toggleInteraction,
-                        indication = null,
+                        indication = androidx.compose.material3.ripple(),
+                        role = androidx.compose.ui.semantics.Role.Button,
                         onClick = onToggleViewMode,
-                    ),
+                    ).semantics { contentDescription = if (viewMode == FileViewMode.List) "网格视图" else "列表视图" },
                 contentAlignment = Alignment.Center,
             ) {
                 if (viewMode == FileViewMode.List) {
                     GridToggleIcon(
-                        color = LeafGreenDarkColors.TextPrimary.copy(alpha = 0.88f),
-                        modifier = Modifier.size(18.dp),
+                        color = AppColors.OnSurface.copy(alpha = 0.88f),
+                        modifier = Modifier.size(22.dp),
                     )
                 } else {
                     ListToggleIcon(
-                        color = LeafGreenDarkColors.TextPrimary.copy(alpha = 0.88f),
-                        modifier = Modifier.size(18.dp),
+                        color = AppColors.OnSurface.copy(alpha = 0.88f),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -695,7 +675,6 @@ fun FileTypeFilterDropdownButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    val buttonShape = remember { RoundedCornerShape(11.dp) }
     val menuShape = remember { RoundedCornerShape(14.dp) }
     val itemShape = remember { RoundedCornerShape(9.dp) }
     val buttonInteraction = remember { MutableInteractionSource() }
@@ -703,27 +682,18 @@ fun FileTypeFilterDropdownButton(
 
     val isFiltered = selectedFilter != FileTypeFilter.All
     val iconTint = if (expanded || isFiltered) {
-        LeafGreenDarkColors.AccentBlue
+        AppColors.Primary
     } else {
-        LeafGreenDarkColors.TextPrimary.copy(alpha = 0.88f)
+        AppColors.OnSurface.copy(alpha = 0.88f)
     }
 
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .tactileSurface(
-                    shape = buttonShape,
-                    rimTopColor = if (expanded || isFiltered) {
-                        LeafGreenDarkColors.AccentBlue.copy(alpha = 0.72f)
-                    } else {
-                        LeafGreenDarkColors.SpecularTopRim
-                    },
-                    elevation = 3.dp,
-                )
+                .size(48.dp).clip(CircleShape)
                 .clickable(
                     interactionSource = buttonInteraction,
-                    indication = null,
+                    indication = androidx.compose.material3.ripple(),
                     onClick = { expanded = !expanded },
                 )
                 .semantics { contentDescription = "筛选模式：${selectedFilter.label}" },
@@ -731,7 +701,7 @@ fun FileTypeFilterDropdownButton(
         ) {
             FileFilterIcon(
                 color = iconTint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
 
@@ -760,10 +730,8 @@ fun FileTypeFilterDropdownButton(
                         .width(168.dp)
                         .tactileSurface(
                             shape = menuShape,
-                            topColor = LeafGreenDarkColors.SurfaceTopHighlight,
-                            bottomColor = LeafGreenDarkColors.SurfaceContainer,
-                            rimTopColor = LeafGreenDarkColors.SurfaceBorder,
-                            elevation = 8.dp,
+                            elevation = 3.dp,
+                            bottomColor = AppColors.SurfaceContainer,
                         )
                         .padding(vertical = 6.dp),
                 ) {
@@ -774,20 +742,20 @@ fun FileTypeFilterDropdownButton(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 4.dp)
                                     .height(0.6.dp)
-                                    .background(LeafGreenDarkColors.HairlineSeparator),
+                                    .background(AppColors.OutlineVariant),
                             )
                         }
                         for (option in groupItems) {
                             val isSelected = option == selectedFilter
                             val rowInteraction = remember { MutableInteractionSource() }
                             val semanticColor = when (option) {
-                                FileTypeFilter.All -> LeafGreenDarkColors.AccentBlue
-                                FileTypeFilter.Image -> LeafGreenDarkColors.AccentGreen
-                                FileTypeFilter.Video -> LeafGreenDarkColors.AccentPurple
-                                FileTypeFilter.Audio -> LeafGreenDarkColors.DangerAccent
-                                FileTypeFilter.Document -> LeafGreenDarkColors.AccentBlue
-                                FileTypeFilter.Archive -> LeafGreenDarkColors.AccentAmber
-                                FileTypeFilter.Other -> if (isSelected) LeafGreenDarkColors.AccentBlue else LeafGreenDarkColors.TextSecondary
+                                FileTypeFilter.All -> AppColors.Primary
+                                FileTypeFilter.Image -> AppColors.Primary
+                                FileTypeFilter.Video -> AppColors.Tertiary
+                                FileTypeFilter.Audio -> AppColors.Error
+                                FileTypeFilter.Document -> AppColors.Primary
+                                FileTypeFilter.Archive -> AppColors.Primary
+                                FileTypeFilter.Other -> if (isSelected) AppColors.Primary else AppColors.OnSurfaceVariant
                             }
                             val optionIconTint = if (isSelected) semanticColor else semanticColor.copy(alpha = 0.86f)
                             Row(
@@ -798,7 +766,7 @@ fun FileTypeFilterDropdownButton(
                                     .clip(itemShape)
                                     .background(
                                         if (isSelected) {
-                                            LeafGreenDarkColors.AccentBlue.copy(alpha = 0.14f)
+                                            AppColors.Primary.copy(alpha = 0.14f)
                                         } else {
                                             Color.Transparent
                                         },
@@ -821,18 +789,18 @@ fun FileTypeFilterDropdownButton(
                                     FileTypeFilterOptionIcon(
                                         filter = option,
                                         color = optionIconTint,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(22.dp),
                                     )
                                     Text(
                                         text = option.label,
                                         style = TextStyle(
                                             color = if (isSelected) {
-                                                LeafGreenDarkColors.AccentBlue
+                                                AppColors.Primary
                                             } else {
-                                                LeafGreenDarkColors.TextPrimary
+                                                AppColors.OnSurface
                                             },
-                                            fontFamily = LeafGreenDarkColors.UiFontFamily,
-                                            fontSize = 13.5.sp,
+                                            fontFamily = AppColors.UiFontFamily,
+                                            fontSize = 14.sp,
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                                         ),
@@ -848,7 +816,7 @@ fun FileTypeFilterDropdownButton(
                                         }
                                         drawPath(
                                             path = checkPath,
-                                            color = LeafGreenDarkColors.AccentBlue,
+                                            color = AppColors.Primary,
                                             style = Stroke(
                                                 width = 1.9.dp.toPx(),
                                                 cap = StrokeCap.Round,
@@ -867,338 +835,26 @@ fun FileTypeFilterDropdownButton(
 }
 
 @Composable
-fun FileFilterIcon(
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val u = size.minDimension / 24f
-        val bodyColor = color
-        val spoutColor = color.darken(0.22f)
-
-        val spoutPath = Path().apply {
-            moveTo(9.4f * u, 11.4f * u)
-            lineTo(14.6f * u, 11.4f * u)
-            lineTo(14.6f * u, 19.3f * u)
-            quadraticTo(14.6f * u, 20.6f * u, 13.4f * u, 19.9f * u)
-            lineTo(10.2f * u, 17.7f * u)
-            quadraticTo(9.4f * u, 17.1f * u, 9.4f * u, 16.0f * u)
-            close()
-        }
-        drawPath(path = spoutPath, color = spoutColor)
-
-        val cupPath = Path().apply {
-            moveTo(4.6f * u, 3.6f * u)
-            lineTo(19.4f * u, 3.6f * u)
-            quadraticTo(21.4f * u, 3.6f * u, 20.2f * u, 5.2f * u)
-            lineTo(14.6f * u, 12.2f * u)
-            lineTo(9.4f * u, 12.2f * u)
-            lineTo(3.8f * u, 5.2f * u)
-            quadraticTo(2.6f * u, 3.6f * u, 4.6f * u, 3.6f * u)
-            close()
-        }
-        drawPath(path = cupPath, color = bodyColor)
-
-        drawLine(
-            color = Color.White.copy(alpha = 0.28f),
-            start = Offset(5.4f * u, 4.7f * u),
-            end = Offset(18.6f * u, 4.7f * u),
-            strokeWidth = 0.9f * u,
-            cap = StrokeCap.Round,
-        )
+private fun SortOrderOptionIcon(order: EntrySortOrder, color: Color, modifier: Modifier = Modifier) {
+    val icon = when (order) {
+        EntrySortOrder.NewestFirst, EntrySortOrder.NameDesc, EntrySortOrder.SizeDesc -> Icons.Outlined.ArrowDownward
+        else -> Icons.Outlined.ArrowUpward
     }
+    Icon(icon, null, modifier, tint = color)
 }
 
 @Composable
-private fun SortOrderOptionIcon(
-    order: EntrySortOrder,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val u = size.minDimension / 24f
-        val stroke = 2.15f * u
-        val strokeStyle = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val cutoutInk = Color(0xFF1A1B26).copy(alpha = 0.88f)
-        val arrowColor = color.lighten(0.10f)
-
-        fun drawArrowUp() {
-            drawLine(arrowColor, Offset(18.8f * u, 19.6f * u), Offset(18.8f * u, 4.4f * u), strokeWidth = stroke, cap = StrokeCap.Round)
-            val head = Path().apply {
-                moveTo(15.4f * u, 7.8f * u)
-                lineTo(18.8f * u, 4.4f * u)
-                lineTo(22.2f * u, 7.8f * u)
-            }
-            drawPath(head, color = arrowColor, style = strokeStyle)
-        }
-
-        fun drawArrowDown() {
-            drawLine(arrowColor, Offset(18.8f * u, 4.4f * u), Offset(18.8f * u, 19.6f * u), strokeWidth = stroke, cap = StrokeCap.Round)
-            val head = Path().apply {
-                moveTo(15.4f * u, 16.2f * u)
-                lineTo(18.8f * u, 19.6f * u)
-                lineTo(22.2f * u, 16.2f * u)
-            }
-            drawPath(head, color = arrowColor, style = strokeStyle)
-        }
-
-        fun drawSolidClockLeft() {
-            val center = Offset(7.8f * u, 12f * u)
-            val radius = 6.2f * u
-            drawCircle(color = color, radius = radius, center = center)
-            val hands = Path().apply {
-                moveTo(7.8f * u, 8.2f * u)
-                lineTo(7.8f * u, 12.1f * u)
-                lineTo(10.5f * u, 13.7f * u)
-            }
-            drawPath(
-                path = hands,
-                color = cutoutInk,
-                style = Stroke(width = 1.85f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-        }
-
-        fun drawSolidSizeBarsLeft() {
-            val barW = 2.8f * u
-            val cr = CornerRadius(1.2f * u, 1.2f * u)
-            drawRoundRect(color.darken(0.22f), Offset(2.0f * u, 14.2f * u), Size(barW, 5.8f * u), cr)
-            drawRoundRect(color.darken(0.08f), Offset(6.2f * u, 9.6f * u), Size(barW, 10.4f * u), cr)
-            drawRoundRect(color.lighten(0.08f), Offset(10.4f * u, 4.6f * u), Size(barW, 15.4f * u), cr)
-        }
-
-        when (order) {
-            EntrySortOrder.NewestFirst -> {
-                drawSolidClockLeft()
-                drawArrowDown()
-            }
-
-            EntrySortOrder.OldestFirst -> {
-                drawSolidClockLeft()
-                drawArrowUp()
-            }
-
-            EntrySortOrder.NameAsc -> {
-                val letterA = Path().apply {
-                    moveTo(2.4f * u, 19.2f * u)
-                    lineTo(7.6f * u, 4.8f * u)
-                    lineTo(12.8f * u, 19.2f * u)
-                }
-                drawPath(letterA, color = color, style = strokeStyle)
-                drawLine(color, Offset(4.2f * u, 14.4f * u), Offset(11.0f * u, 14.4f * u), strokeWidth = stroke * 0.92f, cap = StrokeCap.Round)
-                drawArrowUp()
-            }
-
-            EntrySortOrder.NameDesc -> {
-                val letterZ = Path().apply {
-                    moveTo(2.6f * u, 5.0f * u)
-                    lineTo(12.6f * u, 5.0f * u)
-                    lineTo(2.6f * u, 19.0f * u)
-                    lineTo(12.6f * u, 19.0f * u)
-                }
-                drawPath(letterZ, color = color, style = strokeStyle)
-                drawArrowDown()
-            }
-
-            EntrySortOrder.SizeDesc -> {
-                drawSolidSizeBarsLeft()
-                drawArrowDown()
-            }
-
-            EntrySortOrder.SizeAsc -> {
-                drawSolidSizeBarsLeft()
-                drawArrowUp()
-            }
-        }
+fun FileTypeFilterOptionIcon(filter: FileTypeFilter, color: Color, modifier: Modifier = Modifier) {
+    val icon = when (filter) {
+        FileTypeFilter.All -> Icons.Outlined.SelectAll
+        FileTypeFilter.Image -> Icons.Outlined.Image
+        FileTypeFilter.Video -> Icons.Outlined.Movie
+        FileTypeFilter.Audio -> Icons.Outlined.MusicNote
+        FileTypeFilter.Document -> Icons.Outlined.Description
+        FileTypeFilter.Archive -> Icons.Outlined.FolderZip
+        FileTypeFilter.Other -> Icons.Outlined.InsertDriveFile
     }
-}
-
-@Composable
-fun FileTypeFilterOptionIcon(
-    filter: FileTypeFilter,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val u = size.minDimension / 24f
-        val mainColor = color
-        val brightColor = color.lighten(0.14f)
-        val deepColor = color.darken(0.24f)
-        val cutoutInk = Color(0xFF1A1B26).copy(alpha = 0.86f)
-
-        fun buildFoldedPagePath(left: Float, right: Float, foldX: Float): Path {
-            val top = 2.4f * u
-            val bottom = 21.6f * u
-            val foldY = 7.4f * u
-            val r = 2.2f * u
-            return Path().apply {
-                moveTo(left + r, top)
-                lineTo(foldX, top)
-                lineTo(right, foldY)
-                lineTo(right, bottom - r)
-                quadraticTo(right, bottom, right - r, bottom)
-                lineTo(left + r, bottom)
-                quadraticTo(left, bottom, left, bottom - r)
-                lineTo(left, top + r)
-                quadraticTo(left, top, left + r, top)
-                close()
-            }
-        }
-
-        fun drawFoldTriangle(foldX: Float, right: Float) {
-            val top = 2.4f * u
-            val foldY = 7.4f * u
-            val r = 1.2f * u
-            val fold = Path().apply {
-                moveTo(foldX, top)
-                lineTo(foldX, foldY - r)
-                quadraticTo(foldX, foldY, foldX + r, foldY)
-                lineTo(right, foldY)
-                close()
-            }
-            drawPath(fold, color = deepColor)
-        }
-
-        when (filter) {
-            FileTypeFilter.All -> {
-                val boxSize = Size(7.8f * u, 7.8f * u)
-                val cr = CornerRadius(2.1f * u, 2.1f * u)
-                drawRoundRect(brightColor, Offset(2.8f * u, 2.8f * u), boxSize, cr)
-                drawRoundRect(deepColor, Offset(13.4f * u, 2.8f * u), boxSize, cr)
-                drawRoundRect(deepColor, Offset(2.8f * u, 13.4f * u), boxSize, cr)
-                drawRoundRect(mainColor, Offset(13.4f * u, 13.4f * u), boxSize, cr)
-            }
-
-            FileTypeFilter.Image -> {
-                val tl = Offset(2.6f * u, 2.6f * u)
-                val sz = Size(18.8f * u, 18.8f * u)
-                val cr = CornerRadius(3.8f * u, 3.8f * u)
-
-                drawRoundRect(mainColor, tl, sz, cr)
-                drawRoundRect(
-                    color = cutoutInk,
-                    topLeft = Offset(4.8f * u, 4.8f * u),
-                    size = Size(14.4f * u, 14.4f * u),
-                    cornerRadius = CornerRadius(2.0f * u, 2.0f * u),
-                )
-                drawCircle(color = brightColor, radius = 1.75f * u, center = Offset(8.5f * u, 8.6f * u))
-                val rearPeak = Path().apply {
-                    moveTo(10.8f * u, 19.2f * u)
-                    lineTo(15.1f * u, 12.2f * u)
-                    lineTo(19.2f * u, 17.0f * u)
-                    lineTo(19.2f * u, 19.2f * u)
-                    close()
-                }
-                drawPath(rearPeak, color = deepColor)
-                val frontPeak = Path().apply {
-                    moveTo(4.8f * u, 19.2f * u)
-                    lineTo(9.4f * u, 12.6f * u)
-                    lineTo(14.6f * u, 19.2f * u)
-                    close()
-                }
-                drawPath(frontPeak, color = brightColor)
-            }
-
-            FileTypeFilter.Video -> {
-                val tl = Offset(2.4f * u, 3.8f * u)
-                val sz = Size(19.2f * u, 16.4f * u)
-                val cr = CornerRadius(3.8f * u, 3.8f * u)
-                drawRoundRect(mainColor, tl, sz, cr)
-                drawLine(
-                    color = Color.White.copy(alpha = 0.26f),
-                    start = Offset(5.2f * u, 4.8f * u),
-                    end = Offset(18.8f * u, 4.8f * u),
-                    strokeWidth = 0.9f * u,
-                    cap = StrokeCap.Round,
-                )
-                val play = Path().apply {
-                    moveTo(9.8f * u, 7.9f * u)
-                    lineTo(16.4f * u, 12.0f * u)
-                    lineTo(9.8f * u, 16.1f * u)
-                    close()
-                }
-                drawPath(play, color = cutoutInk)
-            }
-
-            FileTypeFilter.Audio -> {
-
-                val beam = Path().apply {
-                    moveTo(8.2f * u, 4.6f * u)
-                    lineTo(20.6f * u, 2.0f * u)
-                    lineTo(20.6f * u, 5.4f * u)
-                    lineTo(8.2f * u, 8.0f * u)
-                    close()
-                }
-                drawPath(beam, color = brightColor)
-                val secondBeam = Path().apply {
-                    moveTo(8.2f * u, 8.8f * u)
-                    lineTo(20.6f * u, 6.2f * u)
-                    lineTo(20.6f * u, 8.4f * u)
-                    lineTo(8.2f * u, 11.0f * u)
-                    close()
-                }
-                drawPath(secondBeam, color = deepColor)
-                drawLine(mainColor, Offset(9.2f * u, 5.8f * u), Offset(9.2f * u, 18.0f * u), strokeWidth = 2.1f * u, cap = StrokeCap.Round)
-                drawLine(mainColor, Offset(19.6f * u, 3.6f * u), Offset(19.6f * u, 15.2f * u), strokeWidth = 2.1f * u, cap = StrokeCap.Round)
-                drawOval(color = brightColor, topLeft = Offset(2.2f * u, 15.2f * u), size = Size(8.0f * u, 5.4f * u))
-                drawOval(color = mainColor, topLeft = Offset(12.6f * u, 12.4f * u), size = Size(8.0f * u, 5.4f * u))
-            }
-
-            FileTypeFilter.Document -> {
-                val doc = buildFoldedPagePath(left = 4.4f * u, right = 19.6f * u, foldX = 14.0f * u)
-                drawPath(doc, color = brightColor)
-                drawFoldTriangle(foldX = 14.0f * u, right = 19.6f * u)
-                val lineStroke = 1.75f * u
-                drawLine(cutoutInk, Offset(7.6f * u, 11.8f * u), Offset(16.4f * u, 11.8f * u), strokeWidth = lineStroke, cap = StrokeCap.Round)
-                drawLine(cutoutInk, Offset(7.6f * u, 15.6f * u), Offset(16.4f * u, 15.6f * u), strokeWidth = lineStroke, cap = StrokeCap.Round)
-                drawLine(cutoutInk, Offset(7.6f * u, 18.8f * u), Offset(13.2f * u, 18.8f * u), strokeWidth = lineStroke, cap = StrokeCap.Round)
-            }
-
-            FileTypeFilter.Archive -> {
-                val page = buildFoldedPagePath(left = 3.8f * u, right = 20.2f * u, foldX = 14.6f * u)
-                drawPath(page, color = mainColor)
-                drawFoldTriangle(foldX = 14.6f * u, right = 20.2f * u)
-
-                val toothW = 2.3f * u
-                val toothH = 1.45f * u
-                val toothCr = CornerRadius(0.6f * u, 0.6f * u)
-                drawRoundRect(cutoutInk, Offset(11.0f * u, 3.4f * u), Size(toothW, toothH), toothCr)
-                drawRoundRect(cutoutInk, Offset(9.0f * u, 5.8f * u), Size(toothW, toothH), toothCr)
-                drawRoundRect(cutoutInk, Offset(11.0f * u, 8.2f * u), Size(toothW, toothH), toothCr)
-                drawRoundRect(cutoutInk, Offset(9.0f * u, 10.6f * u), Size(toothW, toothH), toothCr)
-                drawRoundRect(cutoutInk, Offset(11.0f * u, 13.0f * u), Size(toothW, toothH), toothCr)
-                drawRoundRect(
-                    color = cutoutInk,
-                    topLeft = Offset(8.8f * u, 15.4f * u),
-                    size = Size(4.8f * u, 4.2f * u),
-                    cornerRadius = CornerRadius(1.2f * u, 1.2f * u),
-                )
-                drawRoundRect(
-                    color = brightColor,
-                    topLeft = Offset(10.2f * u, 16.6f * u),
-                    size = Size(2.0f * u, 1.8f * u),
-                    cornerRadius = CornerRadius(0.6f * u, 0.6f * u),
-                )
-            }
-
-            FileTypeFilter.Other -> {
-                val tl = Offset(2.8f * u, 2.8f * u)
-                val sz = Size(18.4f * u, 18.4f * u)
-                val cr = CornerRadius(4.6f * u, 4.6f * u)
-                drawRoundRect(mainColor, tl, sz, cr)
-                drawLine(
-                    color = Color.White.copy(alpha = 0.24f),
-                    start = Offset(6.2f * u, 3.8f * u),
-                    end = Offset(17.8f * u, 3.8f * u),
-                    strokeWidth = 0.9f * u,
-                    cap = StrokeCap.Round,
-                )
-                val dotR = 1.55f * u
-                drawCircle(color = cutoutInk, radius = dotR, center = Offset(7.6f * u, 12f * u))
-                drawCircle(color = cutoutInk, radius = dotR, center = Offset(12f * u, 12f * u))
-                drawCircle(color = cutoutInk, radius = dotR, center = Offset(16.4f * u, 12f * u))
-            }
-        }
-    }
+    Icon(icon, null, modifier, tint = color)
 }
 
 @Composable
@@ -1209,34 +865,24 @@ fun EntrySortDropdownButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    val buttonShape = remember { RoundedCornerShape(11.dp) }
     val menuShape = remember { RoundedCornerShape(14.dp) }
     val itemShape = remember { RoundedCornerShape(9.dp) }
     val buttonInteraction = remember { MutableInteractionSource() }
     val popupOffsetYPx = remember(density) { with(density) { 42.dp.roundToPx() } }
 
     val iconTint = if (expanded || selectedOrder != EntrySortOrder.NewestFirst) {
-        LeafGreenDarkColors.AccentBlue
+        AppColors.Primary
     } else {
-        LeafGreenDarkColors.TextPrimary.copy(alpha = 0.88f)
+        AppColors.OnSurface.copy(alpha = 0.88f)
     }
 
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .tactileSurface(
-                    shape = buttonShape,
-                    rimTopColor = if (expanded) {
-                        LeafGreenDarkColors.AccentBlue.copy(alpha = 0.72f)
-                    } else {
-                        LeafGreenDarkColors.SpecularTopRim
-                    },
-                    elevation = 3.dp,
-                )
+                .size(48.dp).clip(CircleShape)
                 .clickable(
                     interactionSource = buttonInteraction,
-                    indication = null,
+                    indication = androidx.compose.material3.ripple(),
                     onClick = { expanded = !expanded },
                 )
                 .semantics { contentDescription = "排序方式：${selectedOrder.label}" },
@@ -1244,7 +890,7 @@ fun EntrySortDropdownButton(
         ) {
             NotesSortIcon(
                 color = iconTint,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
 
@@ -1267,10 +913,8 @@ fun EntrySortDropdownButton(
                         .width(178.dp)
                         .tactileSurface(
                             shape = menuShape,
-                            topColor = LeafGreenDarkColors.SurfaceTopHighlight,
-                            bottomColor = LeafGreenDarkColors.SurfaceContainer,
-                            rimTopColor = LeafGreenDarkColors.SurfaceBorder,
-                            elevation = 8.dp,
+                            elevation = 3.dp,
+                            bottomColor = AppColors.SurfaceContainer,
                         )
                         .padding(vertical = 6.dp),
                 ) {
@@ -1281,16 +925,16 @@ fun EntrySortDropdownButton(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 4.dp)
                                     .height(0.6.dp)
-                                    .background(LeafGreenDarkColors.HairlineSeparator),
+                                    .background(AppColors.OutlineVariant),
                             )
                         }
                         for (option in groupItems) {
                             val isSelected = option == selectedOrder
                             val rowInteraction = remember { MutableInteractionSource() }
                             val semanticColor = when (option) {
-                                EntrySortOrder.NewestFirst, EntrySortOrder.OldestFirst -> LeafGreenDarkColors.AccentBlue
-                                EntrySortOrder.NameAsc, EntrySortOrder.NameDesc -> LeafGreenDarkColors.AccentPurple
-                                EntrySortOrder.SizeDesc, EntrySortOrder.SizeAsc -> LeafGreenDarkColors.AccentAmber
+                                EntrySortOrder.NewestFirst, EntrySortOrder.OldestFirst -> AppColors.Primary
+                                EntrySortOrder.NameAsc, EntrySortOrder.NameDesc -> AppColors.Tertiary
+                                EntrySortOrder.SizeDesc, EntrySortOrder.SizeAsc -> AppColors.Primary
                             }
                             val optionIconTint = if (isSelected) semanticColor else semanticColor.copy(alpha = 0.86f)
                             Row(
@@ -1301,7 +945,7 @@ fun EntrySortDropdownButton(
                                     .clip(itemShape)
                                     .background(
                                         if (isSelected) {
-                                            LeafGreenDarkColors.AccentBlue.copy(alpha = 0.14f)
+                                            AppColors.Primary.copy(alpha = 0.14f)
                                         } else {
                                             Color.Transparent
                                         },
@@ -1324,18 +968,18 @@ fun EntrySortDropdownButton(
                                     SortOrderOptionIcon(
                                         order = option,
                                         color = optionIconTint,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(22.dp),
                                     )
                                     Text(
                                         text = option.label,
                                         style = TextStyle(
                                             color = if (isSelected) {
-                                                LeafGreenDarkColors.AccentBlue
+                                                AppColors.Primary
                                             } else {
-                                                LeafGreenDarkColors.TextPrimary
+                                                AppColors.OnSurface
                                             },
-                                            fontFamily = LeafGreenDarkColors.UiFontFamily,
-                                            fontSize = 13.5.sp,
+                                            fontFamily = AppColors.UiFontFamily,
+                                            fontSize = 14.sp,
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                                         ),
@@ -1351,7 +995,7 @@ fun EntrySortDropdownButton(
                                         }
                                         drawPath(
                                             path = checkPath,
-                                            color = LeafGreenDarkColors.AccentBlue,
+                                            color = AppColors.Primary,
                                             style = Stroke(
                                                 width = 1.9.dp.toPx(),
                                                 cap = StrokeCap.Round,
@@ -1376,33 +1020,32 @@ fun FilePathBar(
     canNavigateUp: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    inElevatedSurface: Boolean = false,
 ) {
     val shape = remember { RoundedCornerShape(15.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val badgeTint = when (section) {
-        FileToolSection.Directory -> LeafGreenDarkColors.AccentAmber
-        FileToolSection.Project -> LeafGreenDarkColors.AccentPurple
-        FileToolSection.SystemStorage -> LeafGreenDarkColors.AccentBlue
+        FileToolSection.Directory -> AppColors.Primary
+        FileToolSection.Project -> AppColors.Tertiary
+        FileToolSection.SystemStorage -> AppColors.Primary
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .recessedWell(shape = shape, inElevatedSurface = inElevatedSurface)
+            .height(48.dp)
+            .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = androidx.compose.material3.ripple(),
                 onClick = onClick,
             )
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SquircleIconBadge(tintColor = badgeTint, size = 34.dp, cornerRadius = 10.dp) {
+        LeadingIcon(tintColor = badgeTint, size = 38.dp) {
             when (section) {
                 FileToolSection.Directory -> HomeHouseIcon(badgeTint, Modifier.size(19.dp))
-                FileToolSection.Project -> ProjectFolderIcon(badgeTint, Modifier.size(20.dp))
+                FileToolSection.Project -> ProjectFolderIcon(badgeTint, Modifier.size(23.dp))
                 FileToolSection.SystemStorage -> SystemStorageIcon(badgeTint, Modifier.size(19.dp))
             }
         }
@@ -1414,12 +1057,12 @@ fun FilePathBar(
             modifier = Modifier.weight(1f),
             style = TextStyle(
                 color = if (canNavigateUp) {
-                    LeafGreenDarkColors.TextPrimary
+                    AppColors.OnSurface
                 } else {
-                    LeafGreenDarkColors.TextSecondary
+                    AppColors.OnSurfaceVariant
                 },
                 fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
             maxLines = 1,
@@ -1429,7 +1072,7 @@ fun FilePathBar(
         Spacer(modifier = Modifier.width(8.dp))
 
         ChevronRightSmallIcon(
-            color = LeafGreenDarkColors.TextMuted,
+            color = AppColors.OnSurfaceVariant,
             modifier = Modifier.size(14.dp),
         )
     }
@@ -1453,35 +1096,35 @@ private fun FileListContent(
             val isSelected = node.id in selectedIds
             val interactionSource = remember { MutableInteractionSource() }
             val badgeTint = when (node.type) {
-                FileEntryType.Folder -> LeafGreenDarkColors.AccentAmber
-                FileEntryType.ProjectFolder -> LeafGreenDarkColors.AccentPurple
-                FileEntryType.File -> LeafGreenDarkColors.AccentCyan
+                FileEntryType.Folder -> AppColors.Primary
+                FileEntryType.ProjectFolder -> AppColors.Tertiary
+                FileEntryType.File -> AppColors.Primary
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(GroupedCardRowHeight)
+                    .heightIn(min = GroupedCardRowHeight)
                     .background(
                         if (isSelected) {
-                            LeafGreenDarkColors.AccentBlue.copy(alpha = 0.14f)
+                            AppColors.Primary.copy(alpha = 0.14f)
                         } else {
                             Color.Transparent
                         },
                     )
                     .combinedClickable(
                         interactionSource = interactionSource,
-                        indication = null,
+                        indication = androidx.compose.material3.ripple(),
                         onClick = { onItemClick(node) },
                         onLongClick = { onItemLongClick(node) },
                     )
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SquircleIconBadge(tintColor = badgeTint, size = 34.dp, cornerRadius = 10.dp) {
+                LeadingIcon(tintColor = badgeTint, size = 38.dp) {
                     FileNodeGlyph(
                         type = node.type,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(23.dp),
                     )
                 }
 
@@ -1498,10 +1141,10 @@ private fun FileListContent(
                     Text(
                         text = highlightedName,
                         style = TextStyle(
-                            color = LeafGreenDarkColors.TextPrimary,
-                            fontFamily = LeafGreenDarkColors.UiFontFamily,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
+                            color = AppColors.OnSurface,
+                            fontFamily = AppColors.UiFontFamily,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Normal,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         maxLines = 1,
@@ -1516,9 +1159,9 @@ private fun FileListContent(
                             text = displayTime,
                             modifier = if (matchParentPath != null) Modifier.weight(1f, fill = false) else Modifier,
                             style = TextStyle(
-                                color = LeafGreenDarkColors.TextMuted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp,
+                                color = AppColors.OnSurfaceVariant,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
                             maxLines = 1,
@@ -1526,11 +1169,11 @@ private fun FileListContent(
                         )
                         if (node.displaySize.isNotEmpty()) {
                             Text(
-                                text = "|",
+                                text = "·",
                                 style = TextStyle(
-                                    color = LeafGreenDarkColors.SurfaceBorder,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
+                                    color = AppColors.OutlineVariant,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 12.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 ),
                                 maxLines = 1,
@@ -1538,9 +1181,9 @@ private fun FileListContent(
                             Text(
                                 text = remember(node) { node.displaySize },
                                 style = TextStyle(
-                                    color = LeafGreenDarkColors.TextMuted,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.5.sp,
+                                    color = AppColors.OnSurfaceVariant,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 12.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 ),
                                 maxLines = 1,
@@ -1555,8 +1198,7 @@ private fun FileListContent(
                 if (isSelectionMode) {
                     SelectionCircleIndicator(
                         isSelected = isSelected,
-                        selectedFill = LeafGreenDarkColors.AccentBlue,
-                        selectedCheckColor = Color.White,
+                        selectedFill = AppColors.Primary,
                         unselectedFill = FileSelectionUncheckedDot,
                         modifier = Modifier.size(21.dp),
                     )
@@ -1603,28 +1245,22 @@ private fun FileGridContent(
                             val isSelected = node.id in selectedIds
                             val interactionSource = remember { MutableInteractionSource() }
                             val badgeTint = when (node.type) {
-                                FileEntryType.Folder -> LeafGreenDarkColors.AccentAmber
-                                FileEntryType.ProjectFolder -> LeafGreenDarkColors.AccentPurple
-                                FileEntryType.File -> LeafGreenDarkColors.AccentCyan
+                                FileEntryType.Folder -> AppColors.Primary
+                                FileEntryType.ProjectFolder -> AppColors.Tertiary
+                                FileEntryType.File -> AppColors.Primary
                             }
 
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(104.dp)
+                                    .heightIn(min = 112.dp)
                                     .tactileSurface(
                                         shape = cellShape,
-                                        topColor = if (isSelected) LeafGreenDarkColors.SelectedCardTop else LeafGreenDarkColors.CardTopHighlight,
-                                        bottomColor = if (isSelected) LeafGreenDarkColors.SelectedCardBottom else LeafGreenDarkColors.CardBottom,
-                                        rimTopColor = if (isSelected) {
-                                            LeafGreenDarkColors.AccentBlue.copy(alpha = 0.65f)
-                                        } else {
-                                            LeafGreenDarkColors.SpecularTopRim
-                                        },
+                                        bottomColor = if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow,
                                     )
                                     .combinedClickable(
                                         interactionSource = interactionSource,
-                                        indication = null,
+                                        indication = androidx.compose.material3.ripple(),
                                         onClick = { onItemClick(node) },
                                         onLongClick = { onItemLongClick(node) },
                                     )
@@ -1636,17 +1272,16 @@ private fun FileGridContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    SquircleIconBadge(tintColor = badgeTint, size = 34.dp, cornerRadius = 10.dp) {
+                                    LeadingIcon(tintColor = badgeTint, size = 38.dp) {
                                         FileNodeGlyph(
                                             type = node.type,
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(23.dp),
                                         )
                                     }
                                     if (isSelectionMode) {
                                         SelectionCircleIndicator(
                                             isSelected = isSelected,
-                                            selectedFill = LeafGreenDarkColors.AccentBlue,
-                                            selectedCheckColor = Color.White,
+                                            selectedFill = AppColors.Primary,
                                             unselectedFill = FileSelectionUncheckedDot,
                                             modifier = Modifier.size(19.dp),
                                         )
@@ -1666,8 +1301,8 @@ private fun FileGridContent(
                                     Text(
                                         text = highlightedName,
                                         style = TextStyle(
-                                            color = LeafGreenDarkColors.TextPrimary,
-                                            fontFamily = LeafGreenDarkColors.UiFontFamily,
+                                            color = AppColors.OnSurface,
+                                            fontFamily = AppColors.UiFontFamily,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Medium,
                                             platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1679,8 +1314,8 @@ private fun FileGridContent(
                                         Text(
                                             text = matchParentPath,
                                             style = TextStyle(
-                                                color = LeafGreenDarkColors.TextMuted,
-                                                fontFamily = FontFamily.Monospace,
+                                                color = AppColors.OnSurfaceVariant,
+                                                fontFamily = FontFamily.SansSerif,
                                                 fontSize = 10.5.sp,
                                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                                             ),
@@ -1695,19 +1330,19 @@ private fun FileGridContent(
                                             Text(
                                                 text = remember(node.modifiedAtMs, node.modifiedTime) { node.displayTime },
                                                 style = TextStyle(
-                                                    color = LeafGreenDarkColors.TextMuted,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontSize = 11.sp,
+                                                    color = AppColors.OnSurfaceVariant,
+                                                    fontFamily = FontFamily.SansSerif,
+                                                    fontSize = 12.sp,
                                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                                 ),
                                                 maxLines = 1,
                                             )
                                             if (node.displaySize.isNotEmpty()) {
                                                 Text(
-                                                    text = "|",
+                                                    text = "·",
                                                     style = TextStyle(
-                                                        color = LeafGreenDarkColors.SurfaceBorder,
-                                                        fontFamily = FontFamily.Monospace,
+                                                        color = AppColors.OutlineVariant,
+                                                        fontFamily = FontFamily.SansSerif,
                                                         fontSize = 10.5.sp,
                                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                                                     ),
@@ -1716,9 +1351,9 @@ private fun FileGridContent(
                                                 Text(
                                                     text = remember(node) { node.displaySize },
                                                     style = TextStyle(
-                                                        color = LeafGreenDarkColors.TextMuted,
-                                                        fontFamily = FontFamily.Monospace,
-                                                        fontSize = 11.sp,
+                                                        color = AppColors.OnSurfaceVariant,
+                                                        fontFamily = FontFamily.SansSerif,
+                                                        fontSize = 12.sp,
                                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                                                     ),
                                                     maxLines = 1,
@@ -1747,15 +1382,15 @@ private fun FileNodeGlyph(
 ) {
     when (type) {
         FileEntryType.Folder -> FileFolderIcon(
-            color = LeafGreenDarkColors.AccentAmber,
+            color = AppColors.Primary,
             modifier = modifier,
         )
         FileEntryType.ProjectFolder -> ProjectFolderIcon(
-            color = LeafGreenDarkColors.AccentPurple,
+            color = AppColors.Tertiary,
             modifier = modifier,
         )
         FileEntryType.File -> FileDocumentIcon(
-            color = LeafGreenDarkColors.AccentCyan,
+            color = AppColors.Primary,
             modifier = modifier,
         )
     }
@@ -1789,8 +1424,8 @@ private fun FileSelectionBottomPanel(
             Text(
                 text = "已选 $selectedCount 项",
                 style = TextStyle(
-                    color = LeafGreenDarkColors.TextSecondary,
-                    fontFamily = FontFamily.Monospace,
+                    color = AppColors.OnSurfaceVariant,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = 13.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
@@ -1804,10 +1439,10 @@ private fun FileSelectionBottomPanel(
                     modifier = Modifier
                         .height(30.dp)
                         .clip(CircleShape)
-                        .background(LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.72f))
+                        .background(AppColors.SurfaceContainer.copy(alpha = 0.72f))
                         .border(
                             width = 1.dp,
-                            color = LeafGreenDarkColors.PrimaryGreen.copy(alpha = 0.60f),
+                            color = AppColors.Primary.copy(alpha = 0.60f),
                             shape = CircleShape,
                         )
                         .clickable(
@@ -1820,14 +1455,14 @@ private fun FileSelectionBottomPanel(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     SelectAllIcon(
-                        color = LeafGreenDarkColors.CommandHighlight,
+                        color = AppColors.Primary,
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
                         text = "全选",
                         style = TextStyle(
-                            color = LeafGreenDarkColors.CommandHighlight,
-                            fontFamily = FontFamily.Monospace,
+                            color = AppColors.Primary,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
@@ -1841,7 +1476,7 @@ private fun FileSelectionBottomPanel(
                         .background(FileCardSurfaceIdle)
                         .border(
                             width = 1.dp,
-                            color = LeafGreenDarkColors.TextSecondary.copy(alpha = 0.38f),
+                            color = AppColors.OnSurfaceVariant.copy(alpha = 0.38f),
                             shape = CircleShape,
                         )
                         .clickable(
@@ -1854,14 +1489,14 @@ private fun FileSelectionBottomPanel(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     CancelCrossSmallIcon(
-                        color = LeafGreenDarkColors.TextPrimary,
+                        color = AppColors.OnSurface,
                         modifier = Modifier.size(12.dp),
                     )
                     Text(
                         text = "取消",
                         style = TextStyle(
-                            color = LeafGreenDarkColors.TextPrimary,
-                            fontFamily = FontFamily.Monospace,
+                            color = AppColors.OnSurface,
+                            fontFamily = FontFamily.SansSerif,
                             fontSize = 12.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
@@ -1900,7 +1535,7 @@ private fun FileSelectionBottomPanel(
                 OpMoveScissorsIcon(iconColor, Modifier.size(19.dp))
             }
             SelectionActionCard(
-                label = "命名",
+                label = "重命名",
                 enabled = availability.rename,
                 onClick = { onOperationClick(FileOperation.Rename) },
                 modifier = Modifier.weight(1f),
@@ -1935,12 +1570,12 @@ private fun SelectionActionCard(
     val iconColor = when {
         !enabled -> FileActionDisabledColor
         isDanger -> FileDeleteAccent
-        else -> LeafGreenDarkColors.TextPrimary
+        else -> AppColors.OnSurface
     }
     val labelColor = when {
         !enabled -> FileActionDisabledColor
         isDanger -> FileDeleteAccent
-        else -> LeafGreenDarkColors.TextSecondary
+        else -> AppColors.OnSurfaceVariant
     }
 
     Column(
@@ -1948,13 +1583,11 @@ private fun SelectionActionCard(
             .height(54.dp)
             .tactileSurface(
                 shape = cardShape,
-                topColor = if (enabled) LeafGreenDarkColors.SurfaceTopHighlight else FileActionDisabledBg,
-                bottomColor = if (enabled) LeafGreenDarkColors.SurfaceContainer else FileActionDisabledBg,
-                elevation = if (enabled) 3.dp else 0.dp,
+                bottomColor = if (enabled) AppColors.SurfaceContainer else FileActionDisabledBg,
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = androidx.compose.material3.ripple(),
                 enabled = enabled,
                 onClick = onClick,
             ),
@@ -1967,8 +1600,8 @@ private fun SelectionActionCard(
             text = label,
             style = TextStyle(
                 color = labelColor,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
-                fontSize = 11.5.sp,
+                fontFamily = AppColors.UiFontFamily,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -2008,8 +1641,8 @@ fun CreateFileEntryModal(
     val isProjectMode = selectedType == FileEntryType.ProjectFolder
     val suffixViolationMsg = when {
         trimmedName.isEmpty() -> null
-        isFileMode && !hasValidFileExtension(trimmedName) -> "名称必须带有后缀"
-        isProjectMode && trimmedName.contains('.') -> "名称不能带有后缀"
+        isFileMode && !hasValidFileExtension(trimmedName) -> "缺少文件后缀"
+        isProjectMode && trimmedName.contains('.') -> "名称不能含点号"
         else -> null
     }
     val immediateError = when {
@@ -2059,43 +1692,20 @@ fun CreateFileEntryModal(
         onDismiss = onCancel,
         onBeforeDismiss = ::hideIme,
     ) { requestDismiss ->
-        SheetTitleHeader(title = "新建")
+        SheetTitleHeader(title = if (isProjectRootOnly) "新建项目" else "新建")
 
         if (!isProjectRootOnly) {
             Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (type in listOf(FileEntryType.File, FileEntryType.Folder)) {
-                    val selected = selectedType == type
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) LeafGreenDarkColors.SurfaceContainer else FileCardSurfaceIdle)
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) LeafGreenDarkColors.PrimaryGreen else FileCardBorderIdle,
-                                shape = CircleShape,
-                            )
-                            .clickable(remember { MutableInteractionSource() }, null) {
-                                selectedType = type
-                                attemptedSubmit = false
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (type == FileEntryType.File) "文件" else "目录",
-                            style = TextStyle(
-                                color = if (selected) LeafGreenDarkColors.CommandHighlight else LeafGreenDarkColors.TextSecondary,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                        )
-                    }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(FileEntryType.File, FileEntryType.Folder).forEachIndexed { index, type ->
+                    SegmentedButton(
+                        selected = selectedType == type,
+                        onClick = {
+                            selectedType = type
+                            attemptedSubmit = false
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, 2),
+                    ) { Text(if (type == FileEntryType.File) "文件" else "目录") }
                 }
             }
         }
@@ -2107,13 +1717,13 @@ fun CreateFileEntryModal(
                 .fillMaxWidth()
                 .height(UnifiedSheetTokens.InputHeight)
                 .clip(UnifiedSheetTokens.InputShape)
-                .background(LeafGreenDarkColors.InputBackground)
+                .background(AppColors.Surface)
                 .border(
                     width = 1.dp,
                     color = if (showInputErrorBorder) {
                         UnifiedSheetTokens.DangerAccent.copy(alpha = 0.85f)
                     } else {
-                        LeafGreenDarkColors.InputBorder
+                        AppColors.Primary
                     },
                     shape = UnifiedSheetTokens.InputShape,
                 )
@@ -2123,13 +1733,13 @@ fun CreateFileEntryModal(
             if (nameText.isEmpty()) {
                 Text(
                     text = when (selectedType) {
-                        FileEntryType.ProjectFolder -> "输入项目名称"
-                        FileEntryType.Folder -> "输入目录名称"
-                        FileEntryType.File -> "输入文件名称"
+                        FileEntryType.ProjectFolder -> "项目名"
+                        FileEntryType.Folder -> "目录名"
+                        FileEntryType.File -> "文件名"
                     },
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace,
+                        color = AppColors.OnSurfaceVariant,
+                        fontFamily = FontFamily.SansSerif,
                         fontSize = 14.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
@@ -2146,12 +1756,12 @@ fun CreateFileEntryModal(
                     .focusRequester(focusRequester),
                 singleLine = true,
                 textStyle = TextStyle(
-                    color = LeafGreenDarkColors.TextPrimary,
-                    fontFamily = FontFamily.Monospace,
+                    color = AppColors.OnSurface,
+                    fontFamily = FontFamily.SansSerif,
                     fontSize = 15.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
-                cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
+                cursorBrush = SolidColor(AppColors.Primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
@@ -2163,8 +1773,8 @@ fun CreateFileEntryModal(
                 text = validationError,
                 style = TextStyle(
                     color = UnifiedSheetTokens.DangerAccent,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 12.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
             )
@@ -2188,6 +1798,6 @@ internal fun PropertiesButton(name: String, onClick: () -> Unit) {
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        OpInfoIcon(LeafGreenDarkColors.TextSecondary, Modifier.size(18.dp))
+        OpInfoIcon(AppColors.OnSurfaceVariant, Modifier.size(22.dp))
     }
 }

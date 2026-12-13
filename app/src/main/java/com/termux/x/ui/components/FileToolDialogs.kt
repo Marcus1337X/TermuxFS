@@ -95,7 +95,7 @@ import com.termux.x.ui.model.FileNode
 import com.termux.x.visibleEntries
 import com.termux.x.ui.model.FileRules
 import com.termux.x.ui.model.FileToolSection
-import com.termux.x.ui.theme.LeafGreenDarkColors
+import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -126,8 +126,8 @@ fun FileRenameDialog(
     val unchanged = rawInput == node.name
     val suffixViolationMsg = when {
         trimmedInput.isEmpty() || unchanged -> null
-        !node.isDirectory && !FileRules.hasValidFileExtension(trimmedInput) -> "名称必须带有后缀"
-        node.type == FileEntryType.ProjectFolder && trimmedInput.contains('.') -> "名称不能带有后缀"
+        !node.isDirectory && !FileRules.hasValidFileExtension(trimmedInput) -> "缺少文件后缀"
+        node.type == FileEntryType.ProjectFolder && trimmedInput.contains('.') -> "名称不能含点号"
         else -> null
     }
     val immediateError = remember(rawInput, trimmedInput, node.name, siblingNames) {
@@ -177,7 +177,7 @@ fun FileRenameDialog(
         onDismiss = onDismiss,
         onBeforeDismiss = ::hideIme,
     ) { requestDismiss ->
-        SheetTitleHeader(title = "命名")
+        SheetTitleHeader(title = "重命名")
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -186,13 +186,13 @@ fun FileRenameDialog(
                 .fillMaxWidth()
                 .height(UnifiedSheetTokens.InputHeight)
                 .clip(UnifiedSheetTokens.InputShape)
-                .background(LeafGreenDarkColors.InputBackground)
+                .background(AppColors.Surface)
                 .border(
                     width = 1.dp,
                     color = if (validationError != null) {
                         UnifiedSheetTokens.DangerAccent.copy(alpha = 0.85f)
                     } else {
-                        LeafGreenDarkColors.InputBorder
+                        AppColors.Primary
                     },
                     shape = UnifiedSheetTokens.InputShape,
                 )
@@ -202,12 +202,12 @@ fun FileRenameDialog(
             if (rawInput.isEmpty()) {
                 Text(
                     text = when (node.type) {
-                        FileEntryType.ProjectFolder -> "输入项目名称"
-                        FileEntryType.Folder -> "输入目录名称"
-                        FileEntryType.File -> "输入文件名称"
+                        FileEntryType.ProjectFolder -> "项目名"
+                        FileEntryType.Folder -> "目录名"
+                        FileEntryType.File -> "文件名"
                     },
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
+                        color = AppColors.OnSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 14.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -225,12 +225,12 @@ fun FileRenameDialog(
                     .focusRequester(focusRequester),
                 singleLine = true,
                 textStyle = TextStyle(
-                    color = LeafGreenDarkColors.TextPrimary,
+                    color = AppColors.OnSurface,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 15.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
-                cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
+                cursorBrush = SolidColor(AppColors.Primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
@@ -243,7 +243,7 @@ fun FileRenameDialog(
                 style = TextStyle(
                     color = UnifiedSheetTokens.DangerAccent,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
             )
@@ -252,7 +252,7 @@ fun FileRenameDialog(
         Spacer(modifier = Modifier.height(18.dp))
 
         SheetDualActionButtons(
-            confirmLabel = "确定",
+            confirmLabel = "重命名",
             confirmEnabled = canConfirm,
             onCancel = requestDismiss,
             onConfirm = { submit() },
@@ -378,9 +378,7 @@ fun FilePropertiesSheet(
                 .graphicsLayer { translationY = offsetY.value }
                 .tactileSurface(
                     shape = UnifiedSheetTokens.SheetShape,
-                    topColor = LeafGreenDarkColors.SheetTopHighlight,
                     bottomColor = UnifiedSheetTokens.Background,
-                    elevation = 16.dp,
                 )
                 .nestedScroll(nestedScroll)
                 .draggable(dragState, Orientation.Vertical, onDragStopped = { settleDrag(it) })
@@ -408,14 +406,14 @@ fun FilePropertiesSheet(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(iconBoxShape)
-                        .background(LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.5f))
+                        .background(AppColors.SurfaceContainer.copy(alpha = 0.5f))
                         .border(1.dp, UnifiedSheetTokens.SubtleBorder, iconBoxShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (node.type) {
-                        FileEntryType.Folder -> FileFolderIcon(LeafGreenDarkColors.AccentAmber, Modifier.size(24.dp))
-                        FileEntryType.ProjectFolder -> ProjectFolderIcon(LeafGreenDarkColors.AccentPurple, Modifier.size(24.dp))
-                        FileEntryType.File -> FileDocumentIcon(LeafGreenDarkColors.AccentCyan, Modifier.size(24.dp))
+                        FileEntryType.Folder -> FileFolderIcon(AppColors.Primary, Modifier.size(24.dp))
+                        FileEntryType.ProjectFolder -> ProjectFolderIcon(AppColors.Tertiary, Modifier.size(24.dp))
+                        FileEntryType.File -> FileDocumentIcon(AppColors.Primary, Modifier.size(24.dp))
                     }
                 }
                 Spacer(modifier = Modifier.width(14.dp))
@@ -423,7 +421,7 @@ fun FilePropertiesSheet(
                     Text(
                         text = node.name,
                         style = TextStyle(
-                            color = LeafGreenDarkColors.TextPrimary,
+                            color = AppColors.OnSurface,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
@@ -435,7 +433,7 @@ fun FilePropertiesSheet(
                     Text(
                         text = node.shortTypeLabel,
                         style = TextStyle(
-                            color = LeafGreenDarkColors.TextSecondary,
+                            color = AppColors.OnSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -465,7 +463,7 @@ fun FilePropertiesSheet(
                 Text(
                     text = "路径",
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
+                        color = AppColors.OnSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -484,7 +482,7 @@ fun FilePropertiesSheet(
                         Text(
                             text = absolutePath,
                             style = TextStyle(
-                                color = LeafGreenDarkColors.TextPrimary,
+                                color = AppColors.OnSurface,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp,
@@ -500,9 +498,9 @@ fun FilePropertiesSheet(
                         val copyBtnShape = remember { RoundedCornerShape(9.dp) }
                         val copyInteraction = remember { MutableInteractionSource() }
                         val accent = if (showCopiedHint) {
-                            LeafGreenDarkColors.AccentGreen
+                            AppColors.Primary
                         } else {
-                            LeafGreenDarkColors.AccentBlue
+                            AppColors.Primary
                         }
                         Row(
                             modifier = Modifier
@@ -527,7 +525,7 @@ fun FilePropertiesSheet(
                                 text = if (showCopiedHint) "已复制" else "复制",
                                 style = TextStyle(
                                     color = accent,
-                                    fontFamily = LeafGreenDarkColors.UiFontFamily,
+                                    fontFamily = AppColors.UiFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -561,7 +559,7 @@ private fun PropertyKeyValueRow(label: String, value: String) {
         Text(
             text = label,
             style = TextStyle(
-                color = LeafGreenDarkColors.TextSecondary,
+                color = AppColors.OnSurfaceVariant,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -570,9 +568,9 @@ private fun PropertyKeyValueRow(label: String, value: String) {
         Text(
             text = value,
             style = TextStyle(
-                color = LeafGreenDarkColors.TextPrimary,
+                color = AppColors.OnSurface,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 13.5.sp,
+                fontSize = 14.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
         )
@@ -585,7 +583,7 @@ private fun PropertyDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(LeafGreenDarkColors.SurfaceContainer),
+            .background(AppColors.SurfaceContainer),
     )
 }
 
@@ -605,19 +603,19 @@ fun FileDeleteConfirmDialog(
         else -> "删除文件"
     }
     val boldEmphasis = SpanStyle(
-        color = LeafGreenDarkColors.TextPrimary,
-        fontWeight = FontWeight.Bold,
+        color = AppColors.OnSurface,
+        fontWeight = FontWeight.Medium,
     )
     val mainPrompt = remember(selectedNodes) {
         buildAnnotatedString {
             if (isSingle) {
-                append("确定删除「")
+                append("删除「")
                 withStyle(boldEmphasis) {
                     append(selectedNodes.first().name)
                 }
                 append("」？")
             } else {
-                append("确定删除选中的 ")
+                append("删除所选 ")
                 withStyle(boldEmphasis) {
                     append("${selectedNodes.size}")
                 }
@@ -626,7 +624,7 @@ fun FileDeleteConfirmDialog(
         }
     }
     val warningDesc = if (hasDirectory) {
-        "目录及其内容也将被删除，无法恢复。"
+        "目录及其内容将永久删除。"
     } else {
         "删除后无法恢复。"
     }
@@ -639,8 +637,8 @@ fun FileDeleteConfirmDialog(
         Text(
             text = mainPrompt,
             style = TextStyle(
-                color = LeafGreenDarkColors.TextSecondary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                color = AppColors.OnSurfaceVariant,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -652,8 +650,8 @@ fun FileDeleteConfirmDialog(
         Text(
             text = warningDesc,
             style = TextStyle(
-                color = LeafGreenDarkColors.TextSecondary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
+                color = AppColors.OnSurfaceVariant,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 12.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -857,17 +855,17 @@ fun TargetDirectoryPickerSheet(
 
     val actionHeaderRight = when (purpose) {
         DirectoryPickerPurpose.Compress -> "保存压缩包"
-        DirectoryPickerPurpose.Extract -> "解压到指定目录"
+        DirectoryPickerPurpose.Extract -> "解压至指定目录"
         DirectoryPickerPurpose.Copy -> "复制 ${sourceNodes.size} 项"
         DirectoryPickerPurpose.Move -> "移动 ${sourceNodes.size} 项"
     }
     val confirmButtonText = when {
-        purpose == DirectoryPickerPurpose.Compress -> "确认压缩"
-        purpose == DirectoryPickerPurpose.Extract -> "确认解压"
+        purpose == DirectoryPickerPurpose.Compress -> "压缩至此"
+        purpose == DirectoryPickerPurpose.Extract -> "解压至此"
         isExecuting && purpose == DirectoryPickerPurpose.Copy -> "复制中…"
         isExecuting && purpose == DirectoryPickerPurpose.Move -> "移动中…"
-        purpose == DirectoryPickerPurpose.Copy -> "确认粘贴"
-        else -> "确认移动"
+        purpose == DirectoryPickerPurpose.Copy -> "复制至此"
+        else -> "移动至此"
     }
 
     val scrimInteraction = remember { MutableInteractionSource() }
@@ -892,9 +890,7 @@ fun TargetDirectoryPickerSheet(
                 .graphicsLayer { translationY = offsetY.value }
                 .tactileSurface(
                     shape = UnifiedSheetTokens.SheetShape,
-                    topColor = LeafGreenDarkColors.SheetTopHighlight,
                     bottomColor = UnifiedSheetTokens.Background,
-                    elevation = 16.dp,
                 )
                 .nestedScroll(nestedScroll)
                 .draggable(dragState, Orientation.Vertical, onDragStopped = { settleDrag(it) })
@@ -912,7 +908,7 @@ fun TargetDirectoryPickerSheet(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 SheetTitleHeader(
-                    title = "目录",
+                    title = "选择目录",
                     trailingText = actionHeaderRight,
                 )
 
@@ -922,7 +918,6 @@ fun TargetDirectoryPickerSheet(
                     section = section,
                     displayPath = displayPath,
                     canNavigateUp = parentSegments != null,
-                    inElevatedSurface = true,
                     onClick = {
                         if (!isExecuting && parentSegments != null) currentSegments = parentSegments
                     },
@@ -940,7 +935,7 @@ fun TargetDirectoryPickerSheet(
                         Text(
                             text = "无下级目录",
                             style = TextStyle(
-                                color = LeafGreenDarkColors.TextSecondary,
+                                color = AppColors.OnSurfaceVariant,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 13.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -957,9 +952,9 @@ fun TargetDirectoryPickerSheet(
                     ) {
                         items(pinnedLocations, key = { "storage-root-${it.name}" }) { location ->
                             val accent = when (location) {
-                                FileToolSection.Directory -> LeafGreenDarkColors.AccentAmber
-                                FileToolSection.Project -> LeafGreenDarkColors.AccentPurple
-                                FileToolSection.SystemStorage -> LeafGreenDarkColors.AccentBlue
+                                FileToolSection.Directory -> AppColors.Primary
+                                FileToolSection.Project -> AppColors.Tertiary
+                                FileToolSection.SystemStorage -> AppColors.Primary
                             }
                             val label = if (location == FileToolSection.Project) "项目存储" else location.title
                             val pinnedInteraction = remember { MutableInteractionSource() }
@@ -968,7 +963,7 @@ fun TargetDirectoryPickerSheet(
                                     .fillMaxWidth()
                                     .height(54.dp)
                                     .clip(UnifiedSheetTokens.CardShape)
-                                    .background(LeafGreenDarkColors.SurfaceTopHighlight.copy(alpha = 0.72f))
+                                    .background(AppColors.SurfaceContainerHigh.copy(alpha = 0.72f))
                                     .border(
                                         width = 1.dp,
                                         color = accent.copy(alpha = 0.55f),
@@ -985,15 +980,14 @@ fun TargetDirectoryPickerSheet(
                                     .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                SquircleIconBadge(
+                                LeadingIcon(
                                     tintColor = accent,
-                                    size = 34.dp,
-                                    cornerRadius = 10.dp,
+                                    size = 38.dp,
                                 ) {
                                     when (location) {
-                                        FileToolSection.Project -> ProjectFolderIcon(accent, Modifier.size(20.dp))
-                                        FileToolSection.Directory -> HomeHouseIcon(accent, Modifier.size(20.dp))
-                                        FileToolSection.SystemStorage -> SystemStorageIcon(accent, Modifier.size(20.dp))
+                                        FileToolSection.Project -> ProjectFolderIcon(accent, Modifier.size(23.dp))
+                                        FileToolSection.Directory -> HomeHouseIcon(accent, Modifier.size(23.dp))
+                                        FileToolSection.SystemStorage -> SystemStorageIcon(accent, Modifier.size(23.dp))
                                     }
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -1001,8 +995,8 @@ fun TargetDirectoryPickerSheet(
                                     text = label,
                                     modifier = Modifier.weight(1f),
                                     style = TextStyle(
-                                        color = LeafGreenDarkColors.TextPrimary,
-                                        fontFamily = LeafGreenDarkColors.UiFontFamily,
+                                        color = AppColors.OnSurface,
+                                        fontFamily = AppColors.UiFontFamily,
                                         fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1022,16 +1016,16 @@ fun TargetDirectoryPickerSheet(
                         ) { dirNode ->
                             val rowInteraction = remember { MutableInteractionSource() }
                             val dirBadgeTint = if (dirNode.type == FileEntryType.ProjectFolder) {
-                                LeafGreenDarkColors.AccentPurple
+                                AppColors.Tertiary
                             } else {
-                                LeafGreenDarkColors.AccentAmber
+                                AppColors.Primary
                             }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(54.dp)
                                     .clip(UnifiedSheetTokens.CardShape)
-                                    .background(LeafGreenDarkColors.SurfaceTopHighlight.copy(alpha = 0.55f))
+                                    .background(AppColors.SurfaceContainerHigh.copy(alpha = 0.55f))
                                     .border(0.85.dp, UnifiedSheetTokens.SubtleBorder, UnifiedSheetTokens.CardShape)
                                     .clickable(rowInteraction, null, enabled = !isExecuting) {
                                         currentSegments = currentSegments + dirNode.name
@@ -1039,20 +1033,19 @@ fun TargetDirectoryPickerSheet(
                                     .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                SquircleIconBadge(
+                                LeadingIcon(
                                     tintColor = dirBadgeTint,
-                                    size = 34.dp,
-                                    cornerRadius = 10.dp,
+                                    size = 38.dp,
                                 ) {
                                     if (dirNode.type == FileEntryType.ProjectFolder) {
                                         ProjectFolderIcon(
-                                            color = LeafGreenDarkColors.AccentPurple,
-                                            modifier = Modifier.size(20.dp),
+                                            color = AppColors.Tertiary,
+                                            modifier = Modifier.size(23.dp),
                                         )
                                     } else {
                                         FileFolderIcon(
-                                            color = LeafGreenDarkColors.AccentAmber,
-                                            modifier = Modifier.size(20.dp),
+                                            color = AppColors.Primary,
+                                            modifier = Modifier.size(23.dp),
                                         )
                                     }
                                 }
@@ -1061,8 +1054,8 @@ fun TargetDirectoryPickerSheet(
                                     text = dirNode.name,
                                     modifier = Modifier.weight(1f),
                                     style = TextStyle(
-                                        color = LeafGreenDarkColors.TextPrimary,
-                                        fontFamily = LeafGreenDarkColors.UiFontFamily,
+                                        color = AppColors.OnSurface,
+                                        fontFamily = AppColors.UiFontFamily,
                                         fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1071,7 +1064,7 @@ fun TargetDirectoryPickerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 ChevronRightSmallIcon(
-                                    color = LeafGreenDarkColors.TextMuted,
+                                    color = AppColors.OnSurfaceVariant,
                                     modifier = Modifier.size(14.dp),
                                 )
                             }
@@ -1086,7 +1079,7 @@ fun TargetDirectoryPickerSheet(
                         text = validationError,
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp),
                         color = UnifiedSheetTokens.DangerAccent,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         lineHeight = 16.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1146,7 +1139,7 @@ fun TargetDirectoryPickerSheet(
                         try {
                             onCreateFolderAt(currentSegments, newFolderName)
                             currentSegments = currentSegments + newFolderName
-                            localToast = "已新建目录"
+                            localToast = "已创建目录"
                         } catch (e: Exception) {
                             localToast = e.message ?: "创建失败"
                         } finally {
@@ -1186,7 +1179,7 @@ private fun PickerNewFolderDialog(
             }
         }
     }
-    val errorMsg = immediateError ?: if (attemptedSubmit && hasSuffixViolation) "名称不能带有后缀" else null
+    val errorMsg = immediateError ?: if (attemptedSubmit && hasSuffixViolation) "名称不能含点号" else null
     val canConfirm = trimmed.isNotEmpty() && immediateError == null && !(attemptedSubmit && hasSuffixViolation)
 
     val focusRequester = remember { FocusRequester() }
@@ -1222,7 +1215,7 @@ private fun PickerNewFolderDialog(
         handleBack = false,
         onBeforeDismiss = ::hideIme,
     ) { requestDismiss ->
-        SheetTitleHeader(title = "新建")
+        SheetTitleHeader(title = if (isProjectRoot) "新建项目" else "新建目录")
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -1231,13 +1224,13 @@ private fun PickerNewFolderDialog(
                 .fillMaxWidth()
                 .height(UnifiedSheetTokens.InputHeight)
                 .clip(UnifiedSheetTokens.InputShape)
-                .background(LeafGreenDarkColors.InputBackground)
+                .background(AppColors.Surface)
                 .border(
                     width = 1.dp,
                     color = if (errorMsg != null) {
                         UnifiedSheetTokens.DangerAccent.copy(alpha = 0.85f)
                     } else {
-                        LeafGreenDarkColors.InputBorder
+                        AppColors.Primary
                     },
                     shape = UnifiedSheetTokens.InputShape,
                 )
@@ -1246,9 +1239,9 @@ private fun PickerNewFolderDialog(
         ) {
             if (nameText.isEmpty()) {
                 Text(
-                    text = if (isProjectRoot) "输入项目名称" else "输入目录名称",
+                    text = if (isProjectRoot) "项目名" else "目录名",
                     style = TextStyle(
-                        color = LeafGreenDarkColors.TextSecondary,
+                        color = AppColors.OnSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 14.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1266,12 +1259,12 @@ private fun PickerNewFolderDialog(
                     .focusRequester(focusRequester),
                 singleLine = true,
                 textStyle = TextStyle(
-                    color = LeafGreenDarkColors.TextPrimary,
+                    color = AppColors.OnSurface,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 15.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
-                cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
+                cursorBrush = SolidColor(AppColors.Primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
             )
@@ -1284,7 +1277,7 @@ private fun PickerNewFolderDialog(
                 style = TextStyle(
                     color = UnifiedSheetTokens.DangerAccent,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
             )
@@ -1307,9 +1300,9 @@ fun FileActionToastPill(
     isError: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val bgColor = if (isError) UnifiedSheetTokens.DangerFill else LeafGreenDarkColors.SurfaceContainer
+    val bgColor = if (isError) UnifiedSheetTokens.DangerFill else AppColors.SurfaceContainer
     val borderColor = if (isError) UnifiedSheetTokens.DangerBorder else UnifiedSheetTokens.SubtleBorder
-    val iconColor = if (isError) UnifiedSheetTokens.DangerAccent else LeafGreenDarkColors.AccentGreen
+    val iconColor = if (isError) UnifiedSheetTokens.DangerAccent else AppColors.Primary
 
     Row(
         modifier = modifier
@@ -1349,7 +1342,7 @@ fun FileActionToastPill(
         Text(
             text = message,
             style = TextStyle(
-                color = if (isError) UnifiedSheetTokens.DangerAccent else LeafGreenDarkColors.TextPrimary,
+                color = if (isError) UnifiedSheetTokens.DangerAccent else AppColors.OnSurface,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -1374,8 +1367,8 @@ fun ArchiveDialog(
     val output = if (extract || base.endsWith(".zip", true)) base else "$base.zip"
     val error = FileRules.validateSingleEntryName(base)
     val currentError = when {
-        inProjectRoot -> "请指定项目内或其他存储中的目录"
-        output in existingNames -> "当前目录存在同名项"
+        inProjectRoot -> "请选择其他目录"
+        output in existingNames -> "名称已存在"
         else -> null
     }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -1388,19 +1381,19 @@ fun ArchiveDialog(
         Row(
             Modifier.fillMaxWidth().height(UnifiedSheetTokens.InputHeight)
                 .clip(UnifiedSheetTokens.InputShape)
-                .background(LeafGreenDarkColors.InputBackground)
-                .border(1.dp, LeafGreenDarkColors.InputBorder, UnifiedSheetTokens.InputShape)
+                .background(AppColors.Surface)
+                .border(1.dp, AppColors.Primary, UnifiedSheetTokens.InputShape)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
                 value = name, onValueChange = { name = it }, singleLine = true,
                 modifier = Modifier.weight(1f),
-                textStyle = TextStyle(color = LeafGreenDarkColors.TextPrimary, fontSize = 15.sp),
-                cursorBrush = SolidColor(LeafGreenDarkColors.InputCursor),
+                textStyle = TextStyle(color = AppColors.OnSurface, fontSize = 15.sp),
+                cursorBrush = SolidColor(AppColors.Primary),
             )
             if (!extract && !base.endsWith(".zip", true)) {
-                Text(".zip", color = LeafGreenDarkColors.TextSecondary)
+                Text(".zip", color = AppColors.OnSurfaceVariant)
             }
         }
         (error ?: currentError)?.let {
@@ -1408,13 +1401,13 @@ fun ArchiveDialog(
         }
         Spacer(Modifier.height(14.dp))
         SheetSingleActionButton(
-            label = if (extract) "解压至当前目录" else "保存至当前目录",
+            label = if (extract) "解压至当前目录" else "压缩至当前目录",
             enabled = error == null && currentError == null,
             onClick = { keyboard?.hide(); onCurrent(output) },
         )
         Spacer(Modifier.height(10.dp))
         SheetSingleActionButton(
-            label = if (extract) "解压至指定目录" else "保存至指定目录",
+            label = if (extract) "解压至指定目录" else "压缩至指定目录",
             enabled = error == null,
             onClick = { keyboard?.hide(); onChooseDirectory(output) },
         )

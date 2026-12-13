@@ -6,7 +6,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -25,12 +24,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -55,31 +52,30 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.termux.x.ui.theme.LeafGreenDarkColors
+import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.launch
 
 object UnifiedSheetTokens {
-    val SheetShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-    val FloatingSheetShape = RoundedCornerShape(22.dp)
+    val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val FloatingSheetShape = RoundedCornerShape(28.dp)
     val InputShape = RoundedCornerShape(12.dp)
     val CardShape = RoundedCornerShape(14.dp)
 
-    val Background = LeafGreenDarkColors.ElevatedSurface
-    val Border = LeafGreenDarkColors.SurfaceBorder
-    val SubtleBorder = LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.72f)
-    val InnerCardBg = LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.52f)
-    val DisabledBg = LeafGreenDarkColors.SurfaceContainer.copy(alpha = 0.55f)
-    val DisabledText = LeafGreenDarkColors.TextMuted
-    val DangerFill = LeafGreenDarkColors.DangerFill
-    val DangerAccent = LeafGreenDarkColors.DangerAccent
-    val DangerBorder = LeafGreenDarkColors.DangerBorder
+    val Background get() = AppColors.SurfaceContainer
+    val Border get() = AppColors.OutlineVariant
+    val SubtleBorder get() = AppColors.OutlineVariant.copy(alpha = 0.72f)
+    val InnerCardBg get() = AppColors.SurfaceContainer.copy(alpha = 0.52f)
+    val DisabledBg get() = AppColors.SurfaceContainer.copy(alpha = 0.55f)
+    val DisabledText get() = AppColors.OnSurfaceVariant
+    val DangerFill get() = AppColors.ErrorContainer
+    val DangerAccent get() = AppColors.Error
+    val DangerBorder get() = AppColors.Error
 
-    val ActionButtonHeight = 44.dp
+    val ActionButtonHeight = 48.dp
     val InputHeight = 48.dp
     val HorizontalPadding = 18.dp
 }
@@ -97,7 +93,7 @@ fun UnifiedSheetDragHandle(modifier: Modifier = Modifier) {
                 .width(38.dp)
                 .height(4.dp)
                 .clip(CircleShape)
-                .background(LeafGreenDarkColors.TextSecondary.copy(alpha = 0.45f)),
+                .background(AppColors.OnSurfaceVariant.copy(alpha = 0.45f)),
         )
     }
 }
@@ -236,9 +232,7 @@ fun AdaptiveBottomSheet(
                 .graphicsLayer { translationY = offsetY.value }
                 .tactileSurface(
                     shape = UnifiedSheetTokens.FloatingSheetShape,
-                    topColor = LeafGreenDarkColors.SheetTopHighlight,
                     bottomColor = UnifiedSheetTokens.Background,
-                    elevation = 14.dp,
                 )
                 .nestedScroll(nestedScroll)
                 .draggable(
@@ -279,19 +273,22 @@ fun SheetTitleHeader(
         Text(
             text = title,
             style = TextStyle(
-                color = LeafGreenDarkColors.TextPrimary,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = AppColors.OnSurface,
+                fontFamily = AppColors.UiFontFamily,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
         )
         if (trailingText != null) {
             Text(
                 text = trailingText,
+                modifier = Modifier.weight(1f, fill = false),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
                 style = TextStyle(
-                    color = LeafGreenDarkColors.TextMuted,
-                    fontFamily = LeafGreenDarkColors.UiFontFamily,
+                    color = AppColors.OnSurfaceVariant,
+                    fontFamily = AppColors.UiFontFamily,
                     fontSize = 12.5.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
@@ -308,48 +305,11 @@ fun SheetSingleActionButton(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val topColor = when {
-        !enabled -> UnifiedSheetTokens.DisabledBg
-        isPrimary -> LeafGreenDarkColors.PrimaryButtonTop
-        else -> LeafGreenDarkColors.SurfaceTopHighlight
-    }
-    val bottomColor = when {
-        !enabled -> UnifiedSheetTokens.DisabledBg
-        isPrimary -> LeafGreenDarkColors.PrimaryButtonBottom
-        else -> LeafGreenDarkColors.SurfaceContainer
-    }
-    val textColor = when {
-        !enabled -> UnifiedSheetTokens.DisabledText
-        isPrimary -> LeafGreenDarkColors.PrimaryButtonText
-        else -> LeafGreenDarkColors.TextPrimary
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(UnifiedSheetTokens.ActionButtonHeight)
-            .tactileSurface(
-                shape = CircleShape,
-                topColor = topColor,
-                bottomColor = bottomColor,
-                rimTopColor = if (isPrimary && enabled) LeafGreenDarkColors.AccentBlue.copy(alpha = 0.78f) else LeafGreenDarkColors.SpecularTopRim,
-                rimBottomColor = if (isPrimary && enabled) LeafGreenDarkColors.AccentBlue.copy(alpha = 0.56f) else LeafGreenDarkColors.SurfaceBorder,
-                elevation = if (enabled) 4.dp else 0.dp,
-            )
-            .clickable(interaction, null, enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = TextStyle(
-                color = textColor,
-                fontFamily = LeafGreenDarkColors.UiFontFamily,
-                fontSize = 14.5.sp,
-                fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Medium,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-        )
+    val size = modifier.fillMaxWidth().heightIn(min = UnifiedSheetTokens.ActionButtonHeight)
+    if (isPrimary) {
+        Button(onClick, size, enabled = enabled) { Text(label) }
+    } else {
+        TextButton(onClick, size, enabled = enabled) { Text(label) }
     }
 }
 
@@ -364,90 +324,18 @@ fun SheetDualActionButtons(
     isDanger: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val cancelInteraction = remember { MutableInteractionSource() }
-    val confirmInteraction = remember { MutableInteractionSource() }
-
-    val confirmTop = when {
-        !confirmEnabled -> UnifiedSheetTokens.DisabledBg
-        isDanger -> UnifiedSheetTokens.DangerAccent.copy(alpha = 0.14f).compositeOver(LeafGreenDarkColors.DangerButtonTop)
-        else -> LeafGreenDarkColors.PrimaryButtonTop
-    }
-    val confirmBottom = when {
-        !confirmEnabled -> UnifiedSheetTokens.DisabledBg
-        isDanger -> UnifiedSheetTokens.DangerAccent.copy(alpha = 0.08f).compositeOver(UnifiedSheetTokens.DangerFill)
-        else -> LeafGreenDarkColors.PrimaryButtonBottom
-    }
-    val confirmRimTop = when {
-        !confirmEnabled -> LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.50f)
-        isDanger -> UnifiedSheetTokens.DangerAccent.copy(alpha = 0.78f)
-        else -> LeafGreenDarkColors.AccentBlue.copy(alpha = 0.78f)
-    }
-    val confirmRimBottom = when {
-        !confirmEnabled -> LeafGreenDarkColors.SurfaceBorder.copy(alpha = 0.40f)
-        isDanger -> UnifiedSheetTokens.DangerAccent.copy(alpha = 0.56f)
-        else -> LeafGreenDarkColors.AccentBlue.copy(alpha = 0.56f)
-    }
-    val confirmText = when {
-        !confirmEnabled -> UnifiedSheetTokens.DisabledText
-        isDanger -> UnifiedSheetTokens.DangerAccent
-        else -> LeafGreenDarkColors.PrimaryButtonText
-    }
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .weight(0.38f)
-                .height(UnifiedSheetTokens.ActionButtonHeight)
-                .tactileSurface(
-                    shape = CircleShape,
-                    topColor = LeafGreenDarkColors.SurfaceTopHighlight,
-                    bottomColor = LeafGreenDarkColors.SurfaceContainer,
-                    elevation = if (cancelEnabled) 3.dp else 0.dp,
-                )
-                .clickable(cancelInteraction, null, enabled = cancelEnabled, onClick = onCancel),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = cancelLabel,
-                style = TextStyle(
-                    color = if (cancelEnabled) LeafGreenDarkColors.TextSecondary else UnifiedSheetTokens.DisabledText,
-                    fontFamily = LeafGreenDarkColors.UiFontFamily,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onCancel, Modifier.weight(1f).heightIn(min = 48.dp), enabled = cancelEnabled) {
+            Text(cancelLabel)
         }
-
-        Box(
-            modifier = Modifier
-                .weight(0.62f)
-                .height(UnifiedSheetTokens.ActionButtonHeight)
-                .tactileSurface(
-                    shape = CircleShape,
-                    topColor = confirmTop,
-                    bottomColor = confirmBottom,
-                    rimTopColor = confirmRimTop,
-                    rimBottomColor = confirmRimBottom,
-                    elevation = if (confirmEnabled) 5.dp else 0.dp,
-                )
-                .clickable(confirmInteraction, null, enabled = confirmEnabled, onClick = onConfirm),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = confirmLabel,
-                style = TextStyle(
-                    color = confirmText,
-                    fontFamily = LeafGreenDarkColors.UiFontFamily,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
-        }
+        Button(
+            onClick = onConfirm,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            enabled = confirmEnabled,
+            colors = if (isDanger) ButtonDefaults.buttonColors(
+                containerColor = colors.error, contentColor = colors.onError,
+            ) else ButtonDefaults.buttonColors(),
+        ) { Text(confirmLabel) }
     }
 }

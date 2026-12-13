@@ -47,12 +47,12 @@ data class FileSearchHit(
 )
 
 enum class EntrySortOrder(val label: String) {
-    NewestFirst("最新优先"),
-    OldestFirst("最早优先"),
+    NewestFirst("时间降序"),
+    OldestFirst("时间升序"),
     NameAsc("名称升序"),
     NameDesc("名称降序"),
-    SizeDesc("从大到小"),
-    SizeAsc("从小到大"),
+    SizeDesc("大小降序"),
+    SizeAsc("大小升序"),
 }
 
 enum class FileTypeFilter(val label: String) {
@@ -544,7 +544,7 @@ object FileRules {
     fun validateSingleEntryName(raw: String): String? {
         if (raw.isEmpty() || raw.isBlank()) return "名称不能为空"
         if (raw == "." || raw == "..") return "名称不能为 . 或 .."
-        if (raw.any { it == '/' || it == '\\' || it == '\u0000' }) return "名称不能包含路径分隔符或非法字符"
+        if (raw.any { it == '/' || it == '\\' || it == '\u0000' }) return "名称含无效字符"
         return null
     }
 
@@ -565,7 +565,7 @@ object FileRules {
         if (sourceNodes.isEmpty()) return "未选择任何对象"
 
         if (isProjectStorageRoot(targetSegments)) {
-            return "请进入具体项目目录后再操作"
+            return "请选择项目目录"
         }
 
         if (purpose == DirectoryPickerPurpose.Move && targetSegments == sourceParentSegments) {
@@ -576,7 +576,7 @@ object FileRules {
             if (src.isDirectory) {
                 val srcPath = sourceParentSegments + src.name
                 if (isSameOrDescendantPath(srcPath, targetSegments)) {
-                    return "不能操作到目录自身或其子目录"
+                    return "目标不能是原目录或其子目录"
                 }
             }
         }

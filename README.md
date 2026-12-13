@@ -1,6 +1,6 @@
 # TermuxFS
 
-Android 12 及以上的 Termux 文件管理器与文本编辑器。文件浏览、分组界面、代码编辑器及 Tokyo Night 主题源自 [Termux-X-Dev](https://github.com/Marcus1337X/Termux-X-Dev/tree/6205638f6dc7ba3f746ee26d14e8457d42d9bf04)。
+Android 12 及以上的 Termux 文件管理器与文本编辑器。界面采用 Material 3 动态配色，明暗模式跟随系统。文件浏览、分组和编辑器源自 [Termux-X-Dev](https://github.com/Marcus1337X/Termux-X-Dev/tree/6205638f6dc7ba3f746ee26d14e8457d42d9bf04)。
 
 ## 首次使用
 
@@ -23,4 +23,4 @@ Android 12 及以上的 Termux 文件管理器与文本编辑器。文件浏览�
 
 在 GitHub Actions 的 Android 工作流中运行单元测试、构建并校验签名。下载 TermuxFS 构件并解压得到 TermuxFS.apk。签名使用仓库密钥 SIGNING_DATA 和 APK_PASSWORD。后续版本沿用相同签名，版本号由工作流运行编号生成。
 
-手动运行 Android 12 device 工作流，输入成功的 Android 构建运行 ID，在模拟器上检查 Termux 授权、根目录与文本保存。
+手动运行 Android 12 device 工作流，输入成功的 Android 构建运行 ID，在模拟器上检查 Termux 授权、网格属性、目录导航、文本保存和深色模式。
