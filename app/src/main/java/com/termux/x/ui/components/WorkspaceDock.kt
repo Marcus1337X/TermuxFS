@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -25,7 +26,8 @@ import com.termux.x.ui.model.NoteGroup
 import com.termux.x.ui.model.ToolsSubTool
 import com.termux.x.ui.theme.AppColors as Palette
 
-private val DockWidth = 216.dp
+private val DockWidth = 168.dp
+internal val DockListPadding = 104.dp
 
 @Composable
 private fun DockItem(
@@ -35,14 +37,14 @@ private fun DockItem(
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
     Column(
-        modifier.heightIn(min = 48.dp).padding(vertical = 4.dp),
+        modifier.heightIn(min = 40.dp).padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
-        icon(tint, Modifier.size(20.dp))
+        icon(tint, Modifier.size(17.dp))
         Text(
             label, color = tint, fontWeight = FontWeight.Medium,
-            fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -101,7 +103,7 @@ internal fun GroupAction(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun WorkspaceDock(
+internal fun BoxScope.WorkspaceDock(
     active: ToolsSubTool,
     onSelect: (ToolsSubTool) -> Unit,
     onCreate: () -> Unit,
@@ -109,9 +111,9 @@ internal fun WorkspaceDock(
     left: @Composable () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
-            .width(DockWidth).padding(top = 8.dp, bottom = 10.dp)
-            .recessedWell(RoundedCornerShape(28.dp)),
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).width(DockWidth)
+            .tactileSurface(RoundedCornerShape(24.dp), Palette.SurfaceContainerHigh, elevation = 4.dp)
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { left() }
@@ -131,7 +133,7 @@ internal fun WorkspaceDock(
             val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
             Box(Modifier.matchParentSize()) {
                 Box(
-                    Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 3.dp)
+                    Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 4.dp, vertical = 2.dp)
                         .tactileSurface(CircleShape, Palette.SecondaryContainer)
                 )
             }

@@ -404,6 +404,7 @@ fun NotesToolScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        val listBottomPadding = if (isSelectionMode) 14.dp else DockListPadding
         val blankInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
@@ -481,7 +482,7 @@ fun NotesToolScreen(
                     }
                 }
             } else if (viewMode == FileViewMode.List) {
-                LazyGroupedCardList(displayedNotes, key = { it.id }) { note ->
+                LazyGroupedCardList(displayedNotes, key = { it.id }, bottomPadding = listBottomPadding) { note ->
                     val isSelected = note.id in selectedNoteIds
                     val trimmedQuery = searchQuery.trim()
                     val isGlobalSearching = trimmedQuery.isNotEmpty() && searchScope == EditSearchScope.Global
@@ -657,7 +658,7 @@ fun NotesToolScreen(
                 val cellShape = remember { RoundedCornerShape(16.dp) }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(
@@ -790,13 +791,14 @@ fun NotesToolScreen(
                     }
                 }
             }
+            if (!isSelectionMode) {
+                WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote) {
+                    GroupAction(storeState.currentGroupName(), onRequestOpenGroups)
+                }
+            }
         }
 
-        if (!isSelectionMode) {
-            WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote) {
-                GroupAction(storeState.currentGroupName(), onRequestOpenGroups)
-            }
-        } else {
+        if (isSelectionMode) {
             NotesSelectionBottomPanel(
                 selectedCount = selectedNotes.size,
                 canRename = selectedNotes.size == 1,

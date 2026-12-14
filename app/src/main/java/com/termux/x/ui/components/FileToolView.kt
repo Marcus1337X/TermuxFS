@@ -519,7 +519,7 @@ fun FileToolScreen(
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
-                    bottomPadding = 14.dp,
+                    bottomPadding = if (isSelectionMode) 14.dp else DockListPadding,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
                     onProperties = { node ->
@@ -541,7 +541,7 @@ fun FileToolScreen(
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
-                    bottomPadding = 14.dp,
+                    bottomPadding = if (isSelectionMode) 14.dp else DockListPadding,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
                     onProperties = { node ->
@@ -558,6 +558,28 @@ fun FileToolScreen(
                         }
                     },
                 )
+            }
+            if (!isSelectionMode) {
+                WorkspaceDock(
+                    active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
+                    onSelect = onSelectSubTool,
+                    onCreate = { onRequestCreateEntry(isProjectRoot) },
+                    onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
+                ) {
+                    if (sectionPath.isNotEmpty()) {
+                        DockAction("根目录", AppColors.OnSurface, ::navigateToRoot) { tint, size ->
+                            FileFolderIcon(tint, size)
+                        }
+                    } else when (section) {
+                        FileToolSection.Directory -> DockAction("应用", AppColors.Primary, onStorageSwitch) { tint, size ->
+                            HomeHouseIcon(tint, size)
+                        }
+                        FileToolSection.SystemStorage -> DockAction("系统", AppColors.Primary, onStorageSwitch) { tint, size ->
+                            SystemStorageIcon(tint, size)
+                        }
+                        FileToolSection.Project -> Unit
+                    }
+                }
             }
         }
 
@@ -576,27 +598,6 @@ fun FileToolScreen(
                     onFileOperation(op, actionParent, selectedNodes)
                 },
             )
-        } else {
-            WorkspaceDock(
-                active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
-                onSelect = onSelectSubTool,
-                onCreate = { onRequestCreateEntry(isProjectRoot) },
-                onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
-            ) {
-                if (sectionPath.isNotEmpty()) {
-                    DockAction("根目录", AppColors.OnSurface, ::navigateToRoot) { tint, size ->
-                        FileFolderIcon(tint, size)
-                    }
-                } else when (section) {
-                    FileToolSection.Directory -> DockAction("应用", AppColors.Primary, onStorageSwitch) { tint, size ->
-                        HomeHouseIcon(tint, size)
-                    }
-                    FileToolSection.SystemStorage -> DockAction("系统", AppColors.Primary, onStorageSwitch) { tint, size ->
-                        SystemStorageIcon(tint, size)
-                    }
-                    FileToolSection.Project -> Unit
-                }
-            }
         }
     }
 }
