@@ -19,21 +19,21 @@ object AppColors {
             darkColorScheme(
                 primary = Color(0xFF9ABEFF), onPrimary = Color(0xFF102957),
                 tertiary = Color(0xFFBEB1FF),
-                surface = Color(0xFF10151F), onSurface = Color(0xFFEAF0FB),
-                surfaceContainerLow = Color(0xFF19212E), surfaceContainer = Color(0xFF1C2534),
-                surfaceContainerHigh = Color(0xFF222E40), onSurfaceVariant = Color(0xFFAEBED4),
+                surface = Color(0xFF111214), onSurface = Color(0xFFF3F3F5),
+                surfaceContainerLow = Color(0xFF1D1E22), surfaceContainer = Color(0xFF202125),
+                surfaceContainerHigh = Color(0xFF292A30), onSurfaceVariant = Color(0xFFB6B7C0),
                 secondaryContainer = Color(0xFF2B4267), onSecondaryContainer = Color(0xFFE1ECFF),
-                outlineVariant = Color(0xFF39465B), error = Color(0xFFFFA39D),
+                outlineVariant = Color(0xFF414249), error = Color(0xFFFFA39D),
             )
         } else {
             lightColorScheme(
-                primary = Color(0xFF245DCC), onPrimary = Color.White,
-                tertiary = Color(0xFF7154C7),
-                surface = Color(0xFFF8FAFD), onSurface = Color(0xFF182336),
-                surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFFDFEFF),
-                surfaceContainerHigh = Color(0xFFECF2FA), onSurfaceVariant = Color(0xFF53647B),
-                secondaryContainer = Color(0xFFDCEAFF), onSecondaryContainer = Color(0xFF174DAF),
-                outlineVariant = Color(0xFFCFDAEB), error = Color(0xFFB72B3B),
+                primary = Color(0xFF1863CB), onPrimary = Color.White,
+                tertiary = Color(0xFF416D84),
+                surface = Color(0xFFFAFAFB), onSurface = Color(0xFF191A1E),
+                surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFFFFFFF),
+                surfaceContainerHigh = Color(0xFFEFEFF2), onSurfaceVariant = Color(0xFF62646E),
+                secondaryContainer = Color(0xFFE7F0FC), onSecondaryContainer = Color(0xFF125CB8),
+                outlineVariant = Color(0xFFDCDDE3), error = Color(0xFFB72B3B),
             )
         }
     }

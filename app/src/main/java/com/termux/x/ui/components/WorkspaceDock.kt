@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -27,11 +29,13 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -192,6 +196,11 @@ internal fun DockAction(
     modifier: Modifier,
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.88f else 1f, tween(if (pressed) 80 else 160), label = "快捷操作",
+    )
     TooltipBox(
         modifier = modifier,
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
@@ -199,11 +208,11 @@ internal fun DockAction(
         state = rememberTooltipState(),
     ) {
         Box(
-            Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onClick)
+            Modifier.fillMaxSize().clickable(interaction, null, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            icon(tint, Modifier.size(24.dp))
+            Box(Modifier.scale(scale)) { icon(tint, Modifier.size(24.dp)) }
         }
     }
 }
@@ -314,14 +323,15 @@ private fun NavigationCapsule(
         val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
         Box(Modifier.matchParentSize()) {
             Box(
-                Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 9.dp, vertical = 5.dp)
-                    .background(Palette.SecondaryContainer, RoundedCornerShape(18.dp))
+                Modifier.offset(x = offset).width(tabWidth).fillMaxHeight()
+                    .wrapContentSize(Alignment.Center).width(82.dp).height(46.dp)
+                    .background(Palette.SecondaryContainer, CircleShape)
             )
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             ToolsSubTool.entries.forEach { tool ->
                 val selected = active == tool
-                val tint = if (selected) Palette.OnSecondaryContainer else Palette.OnSurfaceVariant
+                val tint = if (selected) Palette.Primary else Palette.OnSurfaceVariant
                 DockItem(
                     tool.title, tint,
                     Modifier.weight(1f).fillMaxHeight().selectable(selected, role = Role.Tab, onClick = { onSelect(tool) }),

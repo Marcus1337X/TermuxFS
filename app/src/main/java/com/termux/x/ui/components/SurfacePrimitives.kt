@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.x.ui.theme.AppColors
@@ -41,20 +43,15 @@ fun Modifier.tactileSurface(
 
 internal fun Modifier.glassSurface(shape: Shape, elevation: Dp): Modifier {
     val top = lerp(AppColors.SurfaceContainer, Color.White, 0.055f)
-    return shadow(elevation, shape, ambientColor = Color(0xFF223C68), spotColor = Color(0xFF213553))
+    return shadow(elevation, shape, ambientColor = Color(0xFF242832), spotColor = Color(0xFF33353E))
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(top.copy(alpha = 0.97f), AppColors.SurfaceContainerHigh.copy(alpha = 0.94f))))
+        .background(Brush.verticalGradient(listOf(top.copy(alpha = 0.96f), lerp(top, AppColors.SurfaceContainerHigh, 0.44f).copy(alpha = 0.93f))))
         .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.62f), shape)
 }
 
 internal fun Modifier.searchSurface(): Modifier {
-    val shape = RoundedCornerShape(17.dp)
-    return clip(shape)
-        .background(Brush.verticalGradient(listOf(
-            lerp(AppColors.SurfaceContainerHigh, AppColors.OutlineVariant, 0.16f),
-            AppColors.SurfaceContainerHigh,
-        ), endY = 18f))
-        .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.62f), shape)
+    val shape = RoundedCornerShape(14.dp)
+    return clip(shape).background(AppColors.SurfaceContainerHigh)
 }
 
 @Composable
@@ -69,7 +66,7 @@ fun LeadingIcon(
     ) { content() }
 }
 
-internal val GroupedCardRowHeight = 64.dp
+internal val GroupedCardRowHeight = 68.dp
 
 @Composable
 internal fun <T> LazyGroupedCardList(
@@ -78,11 +75,20 @@ internal fun <T> LazyGroupedCardList(
     bottomPadding: Dp = 14.dp,
     row: @Composable (T) -> Unit,
 ) {
+    val hairline = with(LocalDensity.current) { 1.toDp() }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(bottom = bottomPadding),
     ) {
-        items(entries, key = key) { entry -> row(entry) }
+        itemsIndexed(entries, key = { _, entry -> key(entry) }) { index, entry ->
+            Column {
+                row(entry)
+                if (index < entries.lastIndex) {
+                    Box(Modifier.fillMaxWidth().padding(start = 68.dp, end = 18.dp)
+                        .height(hairline).background(AppColors.OutlineVariant))
+                }
+            }
+        }
     }
 }
 

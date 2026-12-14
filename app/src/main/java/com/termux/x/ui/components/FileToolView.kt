@@ -318,24 +318,24 @@ internal fun FileToolScreen(
                     navigateUp()
                 }
             },
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 18.dp),
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         val searchFocus = remember { FocusRequester() }
         val searchBarConsumeInteraction = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .height(54.dp)
+                .padding(horizontal = 18.dp)
+                .height(46.dp)
                 .searchSurface()
                 .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NotesSearchIcon(AppColors.OnSurfaceVariant, Modifier.size(24.dp))
+            NotesSearchIcon(AppColors.OnSurfaceVariant, Modifier.size(20.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Box(
                 modifier = Modifier.weight(1f),
@@ -611,8 +611,8 @@ private fun FileToolTopHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(52.dp),
+            .padding(start = 20.dp, end = 8.dp)
+            .height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -620,13 +620,14 @@ private fun FileToolTopHeader(
             text = sectionTitle,
             color = AppColors.OnSurface,
             fontFamily = AppColors.UiFontFamily,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 29.sp,
+            letterSpacing = (-0.7).sp,
+            fontWeight = FontWeight.SemiBold,
         )
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             val toggleInteraction = remember { MutableInteractionSource() }
             Box(
@@ -1041,7 +1042,7 @@ fun FilePathBar(
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LeadingIcon(tintColor = badgeTint, size = 38.dp) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             when (section) {
                 FileToolSection.Directory -> HomeHouseIcon(badgeTint, Modifier.size(19.dp))
                 FileToolSection.Project -> ProjectFolderIcon(badgeTint, Modifier.size(23.dp))
@@ -1112,7 +1113,7 @@ private fun FileListContent(
                         onClick = { onItemClick(node) },
                         onLongClick = { onItemLongClick(node) },
                     )
-                    .padding(horizontal = 14.dp),
+                    .padding(start = 18.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 EntryArtwork(node.type)
@@ -1755,6 +1756,6 @@ internal fun PropertiesButton(name: String, onClick: () -> Unit) {
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        OpInfoIcon(AppColors.OnSurfaceVariant, Modifier.size(22.dp))
+        OpInfoIcon(AppColors.Primary, Modifier.size(20.dp))
     }
 }

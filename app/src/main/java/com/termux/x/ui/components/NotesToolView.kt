@@ -254,8 +254,8 @@ internal fun NotesToolScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(52.dp),
+                .padding(start = 20.dp, end = 8.dp)
+                .height(54.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -271,8 +271,9 @@ internal fun NotesToolScreen(
                     style = TextStyle(
                         color = AppColors.OnSurface,
                         fontFamily = AppColors.UiFontFamily,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 29.sp,
+                        letterSpacing = (-0.7).sp,
+                        fontWeight = FontWeight.SemiBold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
                     maxLines = 1,
@@ -282,7 +283,7 @@ internal fun NotesToolScreen(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 val toggleInteraction = remember { MutableInteractionSource() }
                 Box(
@@ -335,14 +336,14 @@ internal fun NotesToolScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .height(54.dp)
+                .padding(horizontal = 18.dp)
+                .height(46.dp)
                 .searchSurface()
                 .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NotesSearchIcon(AppColors.OnSurfaceVariant, Modifier.size(24.dp))
+            NotesSearchIcon(AppColors.OnSurfaceVariant, Modifier.size(20.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Box(
                 modifier = Modifier.weight(1f),
@@ -529,7 +530,7 @@ internal fun NotesToolScreen(
                                     }
                                 },
                             )
-                            .padding(horizontal = 14.dp),
+                            .padding(start = 18.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         EntryArtwork()

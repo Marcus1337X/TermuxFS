@@ -2,7 +2,6 @@ package com.termux.x.ui.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
@@ -117,7 +116,7 @@ fun EditToolIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun NotesSortIcon(color: Color, modifier: Modifier = Modifier) {
-    Icon(Icons.AutoMirrored.Outlined.Sort, null, modifier, tint = color)
+    Icon(Icons.Outlined.SwapVert, null, modifier, tint = color)
 }
 
 @Composable
@@ -127,7 +126,7 @@ fun NotesSearchIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun FileFilterIcon(color: Color, modifier: Modifier = Modifier) {
-    Icon(Icons.Outlined.FilterList, null, modifier, tint = color)
+    Icon(Icons.Outlined.Tune, null, modifier, tint = color)
 }
 
 @Composable
