@@ -602,16 +602,16 @@ fun FileDeleteConfirmDialog(
     }
     val boldEmphasis = SpanStyle(
         color = AppColors.OnSurface,
-        fontWeight = FontWeight.Medium,
+        fontWeight = if (isSingle) FontWeight.Bold else FontWeight.Medium,
     )
-    val mainPrompt = remember(selectedNodes) {
+    val mainPrompt = remember(selectedNodes, boldEmphasis) {
         buildAnnotatedString {
             if (isSingle) {
-                append("删除「")
+                append("删除 ")
                 withStyle(boldEmphasis) {
                     append(selectedNodes.first().name)
                 }
-                append("」？")
+                append("？")
             } else {
                 append("删除所选 ")
                 withStyle(boldEmphasis) {
