@@ -93,7 +93,7 @@ fun UnifiedSheetDragHandle(modifier: Modifier = Modifier) {
                 .width(38.dp)
                 .height(4.dp)
                 .clip(CircleShape)
-                .background(AppColors.OnSurfaceVariant.copy(alpha = 0.45f)),
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
         )
     }
 }
@@ -232,7 +232,7 @@ fun AdaptiveBottomSheet(
                 .graphicsLayer { translationY = offsetY.value }
                 .tactileSurface(
                     shape = UnifiedSheetTokens.FloatingSheetShape,
-                    bottomColor = UnifiedSheetTokens.Background,
+                    bottomColor = MaterialTheme.colorScheme.surfaceContainer,
                 )
                 .nestedScroll(nestedScroll)
                 .draggable(
@@ -273,7 +273,7 @@ fun SheetTitleHeader(
         Text(
             text = title,
             style = TextStyle(
-                color = AppColors.OnSurface,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontFamily = AppColors.UiFontFamily,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Medium,
@@ -287,7 +287,7 @@ fun SheetTitleHeader(
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
                 style = TextStyle(
-                    color = AppColors.OnSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = AppColors.UiFontFamily,
                     fontSize = 12.5.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),

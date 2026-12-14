@@ -149,7 +149,7 @@ internal fun buildSearchHighlightedName(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NotesToolScreen(
+internal fun NotesToolScreen(
     storeState: NotesStoreState,
     extensionFilter: EditExtensionFilter,
     selectedNoteIds: Set<String>,
@@ -167,6 +167,7 @@ fun NotesToolScreen(
     onRequestExportNotes: (List<NoteItem>) -> Unit,
     onRequestDeleteNotes: (List<NoteItem>) -> Unit,
     statusBarTopPadding: Dp,
+    drawer: WorkspaceDrawer,
     modifier: Modifier = Modifier,
     onProperties: (NoteItem) -> Unit = {},
 ) {
@@ -336,7 +337,7 @@ fun NotesToolScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
                 .height(54.dp)
-                .recessedWell(shape = CircleShape)
+                .searchSurface()
                 .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -404,7 +405,7 @@ fun NotesToolScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        val listBottomPadding = if (isSelectionMode) 14.dp else DockListPadding
+        val listBottomPadding = if (isSelectionMode) 14.dp else drawer.listPadding
         val blankInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
@@ -531,15 +532,7 @@ fun NotesToolScreen(
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        LeadingIcon(
-                            tintColor = AppColors.Primary,
-                            size = 38.dp,
-                        ) {
-                            FileDocumentIcon(
-                                color = AppColors.Primary,
-                                modifier = Modifier.size(23.dp),
-                            )
-                        }
+                        EntryArtwork()
 
                         Spacer(modifier = Modifier.width(12.dp))
 
@@ -677,10 +670,9 @@ fun NotesToolScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 112.dp)
-                                            .tactileSurface(
-                                                shape = cellShape,
-                                                bottomColor = if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow,
-                                            )
+                                            .clip(cellShape)
+                                            .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
+                                            .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
                                             .combinedClickable(
                                                 interactionSource = itemInteraction,
                                                 indication = androidx.compose.material3.ripple(),
@@ -708,15 +700,7 @@ fun NotesToolScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
-                                            LeadingIcon(
-                                                tintColor = AppColors.Primary,
-                                                size = 38.dp,
-                                            ) {
-                                                FileDocumentIcon(
-                                                    color = AppColors.Primary,
-                                                    modifier = Modifier.size(23.dp),
-                                                )
-                                            }
+                                            EntryArtwork()
                                             if (isSelectionMode) {
                                                 NoteSelectionCircle(selected = isSelected)
                                             } else {
@@ -792,8 +776,8 @@ fun NotesToolScreen(
                 }
             }
             if (!isSelectionMode) {
-                WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote) {
-                    GroupAction(storeState.currentGroupName(), onRequestOpenGroups)
+                WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote, drawer) { button ->
+                    GroupAction(storeState.currentGroupName(), onRequestOpenGroups, button)
                 }
             }
         }

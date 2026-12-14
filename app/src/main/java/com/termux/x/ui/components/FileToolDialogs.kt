@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1300,9 +1301,10 @@ fun FileActionToastPill(
     isError: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val bgColor = if (isError) UnifiedSheetTokens.DangerFill else AppColors.SurfaceContainer
-    val borderColor = if (isError) UnifiedSheetTokens.DangerBorder else UnifiedSheetTokens.SubtleBorder
-    val iconColor = if (isError) UnifiedSheetTokens.DangerAccent else AppColors.Primary
+    val colors = MaterialTheme.colorScheme
+    val bgColor = if (isError) colors.errorContainer else colors.surfaceContainer
+    val borderColor = if (isError) colors.error else colors.outlineVariant.copy(alpha = 0.72f)
+    val iconColor = if (isError) colors.error else colors.primary
 
     Row(
         modifier = modifier
@@ -1342,7 +1344,7 @@ fun FileActionToastPill(
         Text(
             text = message,
             style = TextStyle(
-                color = if (isError) UnifiedSheetTokens.DangerAccent else AppColors.OnSurface,
+                color = if (isError) colors.error else colors.onSurface,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),

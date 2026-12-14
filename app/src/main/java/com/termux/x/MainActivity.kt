@@ -207,6 +207,7 @@ private fun Workspace() {
         return
     }
 
+    val drawer = remember { WorkspaceDrawer() }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     if (editing) {
         NotesToolScreen(
@@ -215,6 +216,7 @@ private fun Workspace() {
             { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
             { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp,
+            drawer = drawer,
             onProperties = { noteAction(Panel.Properties, listOf(it)) },
         )
         if (failure != null) Text(failure!!, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
@@ -225,7 +227,8 @@ private fun Workspace() {
             { paths[section] = if (section == FileToolSection.Directory) it else it.drop(1) },
             {}, ::order, { filter = it }, { selected = it }, ::switchTab,
             { parent, node -> open(parent + node.name) }, { panel = Panel.New },
-            { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp
+            { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp,
+            drawer = drawer,
         )
     }
 

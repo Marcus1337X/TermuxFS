@@ -1,33 +1,125 @@
 package com.termux.x.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.VerticalAlignTop
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.termux.x.ui.model.NoteGroup
 import com.termux.x.ui.model.ToolsSubTool
 import com.termux.x.ui.theme.AppColors as Palette
+import kotlin.math.abs
 
-private val DockWidth = 168.dp
-internal val DockListPadding = 104.dp
+private val PickerDockWidth = 168.dp
+private val DrawerHandleHeight = 16.dp
+private val DrawerBodyHeight = 48.dp
+private val NavigationHeight = 56.dp
+private val BottomGap = 8.dp
+
+internal class WorkspaceDrawer {
+    var expanded by mutableStateOf(false)
+    val listPadding get() = BottomGap + NavigationHeight + DrawerHandleHeight +
+        (if (expanded) DrawerBodyHeight else 0.dp)
+}
+
+private fun Modifier.drawerGestures(drawer: WorkspaceDrawer, settled: Boolean) = pointerInput(drawer, settled) {
+    val slop = viewConfiguration.touchSlop
+    val threshold = maxOf(24.dp.toPx(), slop * 2)
+    awaitEachGesture {
+        val down = awaitFirstDown(pass = PointerEventPass.Initial)
+        down.consume()
+        if (!settled) return@awaitEachGesture
+        val opening = !drawer.expanded
+        var moved = false
+        var furthest = 0f
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull()
+                ?: return@awaitEachGesture
+            if (change.id != down.id || change.isConsumed) return@awaitEachGesture
+            change.consume()
+            val delta = change.position - down.position
+            val travel = if (opening) -delta.y else delta.y
+            furthest = maxOf(furthest, travel)
+            if (furthest - travel > slop) return@awaitEachGesture
+            if (delta.getDistance() > slop) {
+                moved = true
+                if (travel < abs(delta.x) * 1.5f) return@awaitEachGesture
+            }
+            if (!change.pressed) {
+                val tap = !moved && change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
+                if (tap || travel >= threshold) drawer.expanded = opening
+                return@awaitEachGesture
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerHandle(drawer: WorkspaceDrawer, progress: Float) {
+    val ink = Palette.OnSurfaceVariant
+    val settled = if (drawer.expanded) progress == 1f else progress == 0f
+    Box(
+        Modifier.fillMaxWidth().height(DrawerHandleHeight)
+            .drawerGestures(drawer, settled)
+            .clickable(enabled = settled, role = Role.Button) { drawer.expanded = !drawer.expanded }
+            .semantics {
+                contentDescription = if (drawer.expanded) "收起抽屉" else "展开抽屉"
+                stateDescription = if (drawer.expanded) "已展开" else "已收起"
+            }
+            .background(Palette.SurfaceContainer, RoundedCornerShape(16.dp)),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Canvas(Modifier.size(24.dp, DrawerHandleHeight).rotate(180f * progress)) {
+            val arrow = Path().apply {
+                moveTo(5.dp.toPx(), 5.dp.toPx())
+                lineTo(center.x, 11.dp.toPx())
+                lineTo(19.dp.toPx(), 5.dp.toPx())
+            }
+            drawPath(arrow, ink, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
 
 @Composable
 private fun DockItem(
@@ -41,16 +133,16 @@ private fun DockItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
-        icon(tint, Modifier.size(17.dp))
+        icon(tint, Modifier.size(20.dp))
         Text(
             label, color = tint, fontWeight = FontWeight.Medium,
-            fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-internal fun DockAction(
+private fun PickerAction(
     label: String,
     tint: Color,
     onClick: () -> Unit,
@@ -75,28 +167,73 @@ internal fun PickerActions(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.width(DockWidth)
-            .tactileSurface(CircleShape, Palette.SurfaceContainerHigh),
+        modifier.width(PickerDockWidth)
+            .glassSurface(CircleShape, 4.dp),
     ) {
         val button = Modifier.weight(1f)
-        DockAction("根目录", Palette.OnSurface, onRoot, button, canReturnRoot) { tint, size ->
+        PickerAction("根目录", Palette.OnSurface, onRoot, button, canReturnRoot) { tint, size ->
             FileFolderIcon(tint, size)
         }
-        DockAction("上一级", Palette.OnSurface, onUp, button, canReturnUp) { tint, size ->
+        PickerAction("上一级", Palette.OnSurface, onUp, button, canReturnUp) { tint, size ->
             ReturnUpLevelIcon(tint, size)
         }
-        DockAction("新建", Palette.Primary, onCreate, button, canCreate) { tint, size ->
+        PickerAction("新建", Palette.Primary, onCreate, button, canCreate) { tint, size ->
             PlusActionIcon(tint, size)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GroupAction(name: String, onClick: () -> Unit) {
+internal fun DockAction(
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    icon: @Composable (Color, Modifier) -> Unit,
+) {
+    TooltipBox(
+        modifier = modifier,
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        Box(
+            Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            icon(tint, Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+internal fun StorageAction(system: Boolean, onClick: () -> Unit, modifier: Modifier) {
     DockAction(
-        if (name == NoteGroup.AllGroup.name) "分组" else name,
+        if (system) "切换至应用存储" else "切换至系统存储",
+        Palette.Primary, onClick, modifier,
+    ) { tint, size ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (system) SystemStorageIcon(tint, size) else HomeHouseIcon(tint, size)
+            Icon(Icons.Outlined.SwapHoriz, null, Modifier.size(16.dp), tint = tint)
+        }
+    }
+}
+
+@Composable
+internal fun RootAction(onClick: () -> Unit, modifier: Modifier) {
+    DockAction("根目录", Palette.OnSurface, onClick, modifier) { tint, size ->
+        Icon(Icons.Outlined.VerticalAlignTop, null, size, tint = tint)
+    }
+}
+
+@Composable
+internal fun GroupAction(name: String, onClick: () -> Unit, modifier: Modifier) {
+    DockAction(
+        "分组",
         Palette.Primary, onClick,
-        Modifier.semantics { stateDescription = "当前分组，$name" },
+        modifier.semantics { stateDescription = "当前分组，$name" },
     ) { tint, size ->
         GroupIcon(tint, size)
     }
@@ -107,49 +244,92 @@ internal fun BoxScope.WorkspaceDock(
     active: ToolsSubTool,
     onSelect: (ToolsSubTool) -> Unit,
     onCreate: () -> Unit,
+    drawer: WorkspaceDrawer,
     onUp: (() -> Unit)? = null,
-    left: @Composable () -> Unit,
+    left: @Composable (Modifier) -> Unit,
 ) {
+    val progress by animateFloatAsState(
+        targetValue = if (drawer.expanded) 1f else 0f,
+        animationSpec = tween(240),
+        label = "抽屉",
+    )
     Column(
-        Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).width(DockWidth)
-            .tactileSurface(RoundedCornerShape(24.dp), Palette.SurfaceContainerHigh, elevation = 4.dp)
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        Modifier.align(Alignment.BottomCenter).padding(bottom = BottomGap).fillMaxWidth(),
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { left() }
-            Box(Modifier.weight(1f)) {
-                if (onUp != null) {
-                    DockAction("上一级", Palette.OnSurface, onUp) { tint, size ->
-                        ReturnUpLevelIcon(tint, size)
+        DrawerHandle(drawer, progress)
+        if (progress > 0f) {
+            Box(
+                Modifier.weight(1f, fill = false).fillMaxWidth()
+                    .height(DrawerBodyHeight * progress).clipToBounds()
+                    .pointerInput(drawer) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(pass = PointerEventPass.Initial)
+                            if (!drawer.expanded || progress < 1f) down.consume()
+                        }
                     }
-                }
-            }
-            DockAction("新建", Palette.Primary, onCreate, Modifier.weight(1f)) { tint, size ->
-                PlusActionIcon(tint, size)
+                    .background(Palette.SurfaceContainer),
+            ) {
+                QuickActions(onCreate, onUp, left)
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val tabWidth = maxWidth / ToolsSubTool.entries.size
-            val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
-            Box(Modifier.matchParentSize()) {
-                Box(
-                    Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 4.dp, vertical = 2.dp)
-                        .tactileSurface(CircleShape, Palette.SecondaryContainer)
-                )
+        NavigationCapsule(active, onSelect)
+    }
+}
+
+@Composable
+private fun QuickActions(
+    onCreate: () -> Unit,
+    onUp: (() -> Unit)?,
+    left: @Composable (Modifier) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().requiredHeight(DrawerBodyHeight)
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val button = Modifier.weight(1f).fillMaxHeight()
+        left(button)
+        if (onUp != null) {
+            DockAction("上一级", Palette.OnSurface, onUp, button) { tint, size ->
+                Icon(Icons.Outlined.ArrowUpward, null, size, tint = tint)
             }
-            Row(Modifier.fillMaxWidth().selectableGroup()) {
-                ToolsSubTool.entries.forEach { tool ->
-                    val selected = active == tool
-                    val tint = if (selected) Palette.OnSecondaryContainer else Palette.OnSurfaceVariant
-                    DockItem(
-                        tool.title, tint,
-                        Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onSelect(tool) }),
-                    ) { color, size ->
-                        when (tool) {
-                            ToolsSubTool.Files -> FileFolderIcon(color, size)
-                            ToolsSubTool.Projects -> ProjectFolderIcon(color, size)
-                            ToolsSubTool.Notes -> EditToolIcon(color, size)
-                        }
+        }
+        DockAction("新建", Palette.Primary, onCreate, button) { tint, size ->
+            PlusActionIcon(tint, size)
+        }
+    }
+}
+
+@Composable
+private fun NavigationCapsule(
+    active: ToolsSubTool,
+    onSelect: (ToolsSubTool) -> Unit,
+) {
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(NavigationHeight)
+            .glassSurface(RoundedCornerShape(24.dp), 8.dp),
+    ) {
+        val tabWidth = maxWidth / ToolsSubTool.entries.size
+        val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
+        Box(Modifier.matchParentSize()) {
+            Box(
+                Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 9.dp, vertical = 5.dp)
+                    .background(Palette.SecondaryContainer, RoundedCornerShape(18.dp))
+            )
+        }
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            ToolsSubTool.entries.forEach { tool ->
+                val selected = active == tool
+                val tint = if (selected) Palette.OnSecondaryContainer else Palette.OnSurfaceVariant
+                DockItem(
+                    tool.title, tint,
+                    Modifier.weight(1f).fillMaxHeight().selectable(selected, role = Role.Tab, onClick = { onSelect(tool) }),
+                ) { color, size ->
+                    when (tool) {
+                        ToolsSubTool.Files -> FileFolderIcon(color, size)
+                        ToolsSubTool.Projects -> ProjectFolderIcon(color, size)
+                        ToolsSubTool.Notes -> EditToolIcon(color, size)
                     }
                 }
             }

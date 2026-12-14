@@ -2,6 +2,7 @@ package com.termux.x.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -35,12 +39,23 @@ fun Modifier.tactileSurface(
     elevation: Dp = 0.dp,
 ): Modifier = shadow(elevation, shape).clip(shape).background(bottomColor)
 
-fun Modifier.recessedWell(
-    shape: Shape,
-    inElevatedSurface: Boolean = false,
-): Modifier = clip(shape).background(
-    if (inElevatedSurface) AppColors.Surface else AppColors.SurfaceContainer,
-)
+internal fun Modifier.glassSurface(shape: Shape, elevation: Dp): Modifier {
+    val top = lerp(AppColors.SurfaceContainer, Color.White, 0.055f)
+    return shadow(elevation, shape, ambientColor = Color(0xFF223C68), spotColor = Color(0xFF213553))
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(top.copy(alpha = 0.97f), AppColors.SurfaceContainerHigh.copy(alpha = 0.94f))))
+        .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.62f), shape)
+}
+
+internal fun Modifier.searchSurface(): Modifier {
+    val shape = RoundedCornerShape(17.dp)
+    return clip(shape)
+        .background(Brush.verticalGradient(listOf(
+            lerp(AppColors.SurfaceContainerHigh, AppColors.OutlineVariant, 0.16f),
+            AppColors.SurfaceContainerHigh,
+        ), endY = 18f))
+        .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.62f), shape)
+}
 
 @Composable
 fun LeadingIcon(
@@ -49,7 +64,7 @@ fun LeadingIcon(
     content: @Composable () -> Unit,
 ) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(tintColor.copy(alpha = 0.10f)),
+        Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(tintColor.copy(alpha = 0.09f)),
         contentAlignment = Alignment.Center,
     ) { content() }
 }

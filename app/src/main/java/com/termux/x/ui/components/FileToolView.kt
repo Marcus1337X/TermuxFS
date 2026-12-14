@@ -102,7 +102,7 @@ private val FileSelectionUncheckedDot get() = AppColors.OnSurfaceVariant.copy(al
 private val FileDeleteAccent get() = AppColors.Error
 
 @Composable
-fun FileToolScreen(
+internal fun FileToolScreen(
     section: FileToolSection,
     filesRevision: Int,
     directoryEntries: List<FileNode>,
@@ -132,6 +132,7 @@ fun FileToolScreen(
     onRequestCreateEntry: (isProjectRootOnly: Boolean) -> Unit,
     onFileOperation: (operation: FileOperation, parentHomeSegments: List<String>, selectedNodes: List<FileNode>) -> Unit,
     statusBarTopPadding: Dp,
+    drawer: WorkspaceDrawer,
     modifier: Modifier = Modifier,
 ) {
     var viewMode by remember { mutableStateOf(FileViewMode.List) }
@@ -329,7 +330,7 @@ fun FileToolScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
                 .height(54.dp)
-                .recessedWell(shape = CircleShape)
+                .searchSurface()
                 .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -519,7 +520,7 @@ fun FileToolScreen(
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
-                    bottomPadding = if (isSelectionMode) 14.dp else DockListPadding,
+                    bottomPadding = if (isSelectionMode) 14.dp else drawer.listPadding,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
                     onProperties = { node ->
@@ -541,7 +542,7 @@ fun FileToolScreen(
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
-                    bottomPadding = if (isSelectionMode) 14.dp else DockListPadding,
+                    bottomPadding = if (isSelectionMode) 14.dp else drawer.listPadding,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
                     onProperties = { node ->
@@ -564,19 +565,14 @@ fun FileToolScreen(
                     active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
                     onSelect = onSelectSubTool,
                     onCreate = { onRequestCreateEntry(isProjectRoot) },
+                    drawer = drawer,
                     onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
-                ) {
+                ) { button ->
                     if (sectionPath.isNotEmpty()) {
-                        DockAction("根目录", AppColors.OnSurface, ::navigateToRoot) { tint, size ->
-                            FileFolderIcon(tint, size)
-                        }
+                        RootAction(::navigateToRoot, button)
                     } else when (section) {
-                        FileToolSection.Directory -> DockAction("应用", AppColors.Primary, onStorageSwitch) { tint, size ->
-                            HomeHouseIcon(tint, size)
-                        }
-                        FileToolSection.SystemStorage -> DockAction("系统", AppColors.Primary, onStorageSwitch) { tint, size ->
-                            SystemStorageIcon(tint, size)
-                        }
+                        FileToolSection.Directory -> StorageAction(false, onStorageSwitch, button)
+                        FileToolSection.SystemStorage -> StorageAction(true, onStorageSwitch, button)
                         FileToolSection.Project -> Unit
                     }
                 }
@@ -1098,11 +1094,6 @@ private fun FileListContent(
         LazyGroupedCardList(entries, key = { it.id }, bottomPadding = bottomPadding) { node ->
             val isSelected = node.id in selectedIds
             val interactionSource = remember { MutableInteractionSource() }
-            val badgeTint = when (node.type) {
-                FileEntryType.Folder -> AppColors.Primary
-                FileEntryType.ProjectFolder -> AppColors.Tertiary
-                FileEntryType.File -> AppColors.Primary
-            }
 
             Row(
                 modifier = Modifier
@@ -1124,12 +1115,7 @@ private fun FileListContent(
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LeadingIcon(tintColor = badgeTint, size = 38.dp) {
-                    FileNodeGlyph(
-                        type = node.type,
-                        modifier = Modifier.size(23.dp),
-                    )
-                }
+                EntryArtwork(node.type)
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -1247,20 +1233,14 @@ private fun FileGridContent(
                         key(node.id) {
                             val isSelected = node.id in selectedIds
                             val interactionSource = remember { MutableInteractionSource() }
-                            val badgeTint = when (node.type) {
-                                FileEntryType.Folder -> AppColors.Primary
-                                FileEntryType.ProjectFolder -> AppColors.Tertiary
-                                FileEntryType.File -> AppColors.Primary
-                            }
 
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 112.dp)
-                                    .tactileSurface(
-                                        shape = cellShape,
-                                        bottomColor = if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow,
-                                    )
+                                    .clip(cellShape)
+                                    .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
+                                    .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
                                     .combinedClickable(
                                         interactionSource = interactionSource,
                                         indication = androidx.compose.material3.ripple(),
@@ -1275,12 +1255,7 @@ private fun FileGridContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    LeadingIcon(tintColor = badgeTint, size = 38.dp) {
-                                        FileNodeGlyph(
-                                            type = node.type,
-                                            modifier = Modifier.size(23.dp),
-                                        )
-                                    }
+                                    EntryArtwork(node.type)
                                     if (isSelectionMode) {
                                         SelectionCircleIndicator(
                                             isSelected = isSelected,
@@ -1375,27 +1350,6 @@ private fun FileGridContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FileNodeGlyph(
-    type: FileEntryType,
-    modifier: Modifier = Modifier,
-) {
-    when (type) {
-        FileEntryType.Folder -> FileFolderIcon(
-            color = AppColors.Primary,
-            modifier = modifier,
-        )
-        FileEntryType.ProjectFolder -> ProjectFolderIcon(
-            color = AppColors.Tertiary,
-            modifier = modifier,
-        )
-        FileEntryType.File -> FileDocumentIcon(
-            color = AppColors.Primary,
-            modifier = modifier,
-        )
     }
 }
 
