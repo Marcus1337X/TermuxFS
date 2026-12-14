@@ -127,10 +127,10 @@ private fun DrawerHandle(drawer: WorkspaceDrawer, progress: Float, settled: Bool
 }
 
 @Composable
-internal fun DockDivider() {
+internal fun RowScope.DockDivider() {
     Spacer(
-        Modifier.width(0.dp).wrapContentWidth(unbounded = true)
-            .size(0.75.dp, 20.dp).background(Palette.OutlineVariant, CircleShape),
+        Modifier.align(Alignment.CenterVertically).size(1.dp, 22.dp)
+            .background(Palette.OnSurface.copy(alpha = 0.30f), CircleShape),
     )
 }
 
