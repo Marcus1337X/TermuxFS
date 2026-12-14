@@ -108,7 +108,7 @@ try:
     assert labels.isdisjoint({"storage", "editor-storage", "project-storage"})
     nav_position = check_dock(collapsed=True)
     snapshot("files")
-    swipe_drawer("展开抽屉", -40)
+    swipe_drawer("展开抽屉", -28)
     swipe_drawer("展开抽屉", -120, dx=160)
     swipe_drawer("展开抽屉", 120)
     swipe_drawer("展开抽屉", 0, duration=850)
@@ -116,10 +116,17 @@ try:
     find("收起抽屉")
     assert check_dock("切换至系统存储") == nav_position
     snapshot("drawer-open")
-    swipe_drawer("收起抽屉", 40)
+    swipe_drawer("收起抽屉", 28)
     swipe_drawer("收起抽屉", 120, dx=160)
     swipe_drawer("收起抽屉", -120)
     swipe_drawer("收起抽屉", 180)
+    find("展开抽屉")
+    assert check_dock(collapsed=True) == nav_position
+    y, x = nav_position
+    shell("input", "swipe", str(x), str(y), str(x), str(y - 50), "180")
+    find("收起抽屉")
+    assert check_dock("切换至系统存储") == nav_position
+    swipe_drawer("新建", 50)
     find("展开抽屉")
     assert check_dock(collapsed=True) == nav_position
     click("展开抽屉")

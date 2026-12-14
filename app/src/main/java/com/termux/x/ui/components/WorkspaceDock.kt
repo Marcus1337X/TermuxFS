@@ -59,39 +59,43 @@ private val PickerDockWidth = 168.dp
 private val DrawerHandleHeight = 16.dp
 private val DrawerBodyHeight = 48.dp
 private val NavigationHeight = 56.dp
-private val BottomGap = 8.dp
 
 internal class WorkspaceDrawer {
     var expanded by mutableStateOf(false)
-    val listPadding get() = BottomGap + NavigationHeight + DrawerHandleHeight +
+    val listPadding get() = NavigationHeight + DrawerHandleHeight +
         (if (expanded) DrawerBodyHeight else 0.dp)
 }
 
 private fun Modifier.drawerGestures(drawer: WorkspaceDrawer, settled: Boolean) = pointerInput(drawer, settled) {
     val slop = viewConfiguration.touchSlop
-    val threshold = maxOf(24.dp.toPx(), slop * 2)
+    val threshold = maxOf(12.dp.toPx(), slop * 1.25f)
+    val handleBottom = DrawerHandleHeight.toPx()
     awaitEachGesture {
         val down = awaitFirstDown(pass = PointerEventPass.Initial)
-        down.consume()
+        val onHandle = down.position.y < handleBottom
+        if (onHandle) down.consume()
         if (!settled) return@awaitEachGesture
         val opening = !drawer.expanded
         var moved = false
         var furthest = 0f
         while (true) {
-            val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull()
-                ?: return@awaitEachGesture
-            if (change.id != down.id || change.isConsumed) return@awaitEachGesture
-            change.consume()
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.singleOrNull()
+            if (change == null || change.id != down.id || change.isConsumed) {
+                event.changes.forEach { it.consume() }
+                return@awaitEachGesture
+            }
             val delta = change.position - down.position
             val travel = if (opening) -delta.y else delta.y
-            furthest = maxOf(furthest, travel)
-            if (furthest - travel > slop) return@awaitEachGesture
-            if (delta.getDistance() > slop) {
-                moved = true
-                if (travel < abs(delta.x) * 1.5f) return@awaitEachGesture
+            if (delta.getDistance() > slop) moved = true
+            if (onHandle || moved) change.consume()
+            if (moved) {
+                furthest = maxOf(furthest, travel)
+                if (furthest - travel > slop || travel < abs(delta.x) * 1.2f) return@awaitEachGesture
             }
             if (!change.pressed) {
-                val tap = !moved && change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
+                val tap = onHandle && !moved &&
+                    change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
                 if (tap || travel >= threshold) drawer.expanded = opening
                 return@awaitEachGesture
             }
@@ -100,12 +104,10 @@ private fun Modifier.drawerGestures(drawer: WorkspaceDrawer, settled: Boolean) =
 }
 
 @Composable
-private fun DrawerHandle(drawer: WorkspaceDrawer, progress: Float) {
+private fun DrawerHandle(drawer: WorkspaceDrawer, progress: Float, settled: Boolean) {
     val ink = Palette.OnSurfaceVariant
-    val settled = if (drawer.expanded) progress == 1f else progress == 0f
     Box(
         Modifier.fillMaxWidth().height(DrawerHandleHeight)
-            .drawerGestures(drawer, settled)
             .clickable(enabled = settled, role = Role.Button) { drawer.expanded = !drawer.expanded }
             .semantics {
                 contentDescription = if (drawer.expanded) "收起抽屉" else "展开抽屉"
@@ -114,11 +116,11 @@ private fun DrawerHandle(drawer: WorkspaceDrawer, progress: Float) {
             .background(Palette.SurfaceContainer, RoundedCornerShape(16.dp)),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Canvas(Modifier.size(24.dp, DrawerHandleHeight).rotate(180f * progress)) {
+        Canvas(Modifier.size(32.dp, DrawerHandleHeight).rotate(180f * progress)) {
             val arrow = Path().apply {
-                moveTo(5.dp.toPx(), 5.dp.toPx())
+                moveTo(6.dp.toPx(), 5.dp.toPx())
                 lineTo(center.x, 11.dp.toPx())
-                lineTo(19.dp.toPx(), 5.dp.toPx())
+                lineTo(26.dp.toPx(), 5.dp.toPx())
             }
             drawPath(arrow, ink, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
@@ -172,7 +174,7 @@ internal fun PickerActions(
 ) {
     Row(
         modifier.width(PickerDockWidth)
-            .glassSurface(CircleShape, 4.dp),
+            .dockSurface(CircleShape),
     ) {
         val button = Modifier.weight(1f)
         PickerAction("根目录", Palette.OnSurface, onRoot, button, canReturnRoot) { tint, size ->
@@ -260,14 +262,17 @@ internal fun BoxScope.WorkspaceDock(
 ) {
     val progress by animateFloatAsState(
         targetValue = if (drawer.expanded) 1f else 0f,
-        animationSpec = tween(240),
+        animationSpec = tween(180),
         label = "抽屉",
     )
+    val settled = if (drawer.expanded) progress == 1f else progress == 0f
     Column(
-        Modifier.align(Alignment.BottomCenter).padding(bottom = BottomGap).fillMaxWidth(),
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .height(NavigationHeight + DrawerHandleHeight + DrawerBodyHeight * progress)
+            .drawerGestures(drawer, settled),
         verticalArrangement = Arrangement.Bottom,
     ) {
-        DrawerHandle(drawer, progress)
+        DrawerHandle(drawer, progress, settled)
         if (progress > 0f) {
             Box(
                 Modifier.weight(1f, fill = false).fillMaxWidth()
@@ -318,7 +323,7 @@ private fun NavigationCapsule(
 ) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(NavigationHeight)
-            .glassSurface(RoundedCornerShape(24.dp), 4.dp),
+            .dockSurface(RoundedCornerShape(24.dp)),
     ) {
         val tabWidth = maxWidth / ToolsSubTool.entries.size
         val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")

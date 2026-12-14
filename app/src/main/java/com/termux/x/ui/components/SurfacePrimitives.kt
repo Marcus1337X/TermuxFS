@@ -22,8 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.PlatformTextStyle
@@ -41,13 +39,9 @@ fun Modifier.tactileSurface(
     elevation: Dp = 0.dp,
 ): Modifier = shadow(elevation, shape).clip(shape).background(bottomColor)
 
-internal fun Modifier.glassSurface(shape: Shape, elevation: Dp): Modifier {
-    val top = lerp(AppColors.SurfaceContainer, Color.White, 0.055f)
-    return shadow(elevation, shape, ambientColor = Color(0xFF242832), spotColor = Color(0xFF33353E))
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(top.copy(alpha = 0.96f), lerp(top, AppColors.SurfaceContainerHigh, 0.44f).copy(alpha = 0.93f))))
-        .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.62f), shape)
-}
+internal fun Modifier.dockSurface(shape: Shape): Modifier = clip(shape)
+    .background(AppColors.SurfaceContainer)
+    .border(0.75.dp, AppColors.OutlineVariant, shape)
 
 internal fun Modifier.searchSurface(): Modifier {
     val shape = RoundedCornerShape(14.dp)

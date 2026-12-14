@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -34,7 +33,7 @@ internal fun EntryArtwork(type: FileEntryType = FileEntryType.File) {
                     quadraticTo(6f, 3f, 10f, 3f)
                     close()
                 }
-                drawPath(page, Brush.verticalGradient(listOf(Color(0xFFF2F5FA), Color(0xFFD9E1ED)), endY = 35f))
+                drawPath(page, Color(0xFFE6EBF2))
                 drawPath(page, Color(0xFFBFCCDD), style = Stroke(0.7f))
                 val fold = Path().apply {
                     moveTo(22f, 3f)
@@ -51,13 +50,11 @@ internal fun EntryArtwork(type: FileEntryType = FileEntryType.File) {
             } else {
                 val project = type == FileEntryType.ProjectFolder
                 val base = if (project) Color(0xFF48718D) else Color(0xFF387ED3)
-                val light = if (project) Color(0xFF80A7B8) else Color(0xFF89C6F5)
+                val front = if (project) Color(0xFF61889A) else Color(0xFF6899D3)
                 drawRoundRect(base, Offset(2f, 6f), Size(16f, 15f), radius)
                 drawRoundRect(base, Offset(2f, 9f), Size(34f, 23f), radius)
                 drawRoundRect(Color(0xFFEDF5FF), Offset(5f, 11f), Size(28f, 16f), CornerRadius(2f))
-                drawRoundRect(Brush.linearGradient(listOf(light, base), Offset(8f, 13f), Offset(18f, 35f)),
-                    Offset(2f, 14f), Size(34f, 19f), radius)
-                drawRoundRect(Color.White.copy(alpha = 0.32f), Offset(2.5f, 14.5f), Size(33f, 18f), radius, style = Stroke(0.65f))
+                drawRoundRect(front, Offset(2f, 14f), Size(34f, 19f), radius)
                 if (project) {
                     for (side in listOf(-1f, 1f)) {
                         val tip = Offset(19f + side * 7f, 23.5f)
