@@ -113,7 +113,7 @@ private fun DrawerHandle(drawer: WorkspaceDrawer, progress: Float, settled: Bool
                 contentDescription = if (drawer.expanded) "收起抽屉" else "展开抽屉"
                 stateDescription = if (drawer.expanded) "已展开" else "已收起"
             }
-            .background(Palette.SurfaceContainer, RoundedCornerShape(16.dp)),
+            .background(Palette.Surface, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)),
         contentAlignment = Alignment.TopCenter,
     ) {
         Canvas(Modifier.size(32.dp, DrawerHandleHeight).rotate(180f * progress)) {
@@ -174,7 +174,7 @@ internal fun PickerActions(
 ) {
     Row(
         modifier.width(PickerDockWidth)
-            .dockSurface(CircleShape),
+            .dockSurface(RoundedCornerShape(8.dp)),
     ) {
         val button = Modifier.weight(1f)
         PickerAction("根目录", Palette.OnSurface, onRoot, button, canReturnRoot) { tint, size ->
@@ -323,16 +323,19 @@ private fun NavigationCapsule(
 ) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(NavigationHeight)
-            .dockSurface(RoundedCornerShape(24.dp)),
+            .dockSurface(RoundedCornerShape(8.dp)),
     ) {
         val tabWidth = maxWidth / ToolsSubTool.entries.size
         val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
         Box(Modifier.matchParentSize()) {
             Box(
                 Modifier.offset(x = offset).width(tabWidth).fillMaxHeight()
-                    .wrapContentSize(Alignment.Center).width(82.dp).height(46.dp)
-                    .background(Palette.SecondaryContainer, CircleShape)
-            )
+                    .wrapContentSize(Alignment.Center).width(84.dp).height(50.dp)
+                    .background(Palette.SurfaceContainer, RoundedCornerShape(6.dp)),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Box(Modifier.width(20.dp).height(3.dp).background(Palette.Primary, CircleShape))
+            }
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             ToolsSubTool.entries.forEach { tool ->

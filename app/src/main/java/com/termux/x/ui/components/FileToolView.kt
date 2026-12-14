@@ -286,11 +286,11 @@ internal fun FileToolScreen(
                     }
                 },
             )
-            .padding(top = statusBarTopPadding + 8.dp),
+            .padding(top = statusBarTopPadding + 2.dp),
     ) {
 
         FileToolTopHeader(
-            sectionTitle = if (section == FileToolSection.Project) "项目" else "文件",
+            project = section == FileToolSection.Project,
             viewMode = viewMode,
             sortOrder = sortOrder,
             typeFilter = typeFilter,
@@ -318,19 +318,19 @@ internal fun FileToolScreen(
                     navigateUp()
                 }
             },
-            modifier = Modifier.padding(horizontal = 18.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         val searchFocus = remember { FocusRequester() }
         val searchBarConsumeInteraction = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .height(46.dp)
-                .searchSurface()
+                .padding(horizontal = 12.dp)
+                .height(44.dp)
+                .explorerField(isSearchFocused)
                 .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -441,6 +441,7 @@ internal fun FileToolScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .explorerPane()
                 .clickable(
                     interactionSource = blankAreaInteraction,
                     indication = null,
@@ -600,7 +601,7 @@ internal fun FileToolScreen(
 
 @Composable
 private fun FileToolTopHeader(
-    sectionTitle: String,
+    project: Boolean,
     viewMode: FileViewMode,
     sortOrder: EntrySortOrder,
     typeFilter: FileTypeFilter,
@@ -611,19 +612,22 @@ private fun FileToolTopHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 8.dp)
+            .padding(start = 16.dp, end = 6.dp)
             .height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = sectionTitle,
-            color = AppColors.OnSurface,
-            fontFamily = AppColors.UiFontFamily,
-            fontSize = 29.sp,
-            letterSpacing = (-0.7).sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            EntryArtwork(if (project) FileEntryType.ProjectFolder else FileEntryType.Folder, 26.dp)
+            Text(
+                text = if (project) "项目" else "文件",
+                color = AppColors.OnSurface,
+                fontFamily = AppColors.UiFontFamily,
+                fontSize = 21.sp,
+                letterSpacing = 0.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -632,7 +636,7 @@ private fun FileToolTopHeader(
             val toggleInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(48.dp).clip(CircleShape)
+                    .size(48.dp).clip(RoundedCornerShape(6.dp))
                     .clickable(
                         interactionSource = toggleInteraction,
                         indication = androidx.compose.material3.ripple(),
@@ -675,8 +679,8 @@ fun FileTypeFilterDropdownButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    val menuShape = remember { RoundedCornerShape(14.dp) }
-    val itemShape = remember { RoundedCornerShape(9.dp) }
+    val menuShape = remember { RoundedCornerShape(8.dp) }
+    val itemShape = remember { RoundedCornerShape(5.dp) }
     val buttonInteraction = remember { MutableInteractionSource() }
     val popupOffsetYPx = remember(density) { with(density) { 42.dp.roundToPx() } }
 
@@ -690,7 +694,7 @@ fun FileTypeFilterDropdownButton(
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(48.dp).clip(CircleShape)
+                .size(48.dp).clip(RoundedCornerShape(6.dp))
                 .clickable(
                     interactionSource = buttonInteraction,
                     indication = androidx.compose.material3.ripple(),
@@ -865,8 +869,8 @@ fun EntrySortDropdownButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    val menuShape = remember { RoundedCornerShape(14.dp) }
-    val itemShape = remember { RoundedCornerShape(9.dp) }
+    val menuShape = remember { RoundedCornerShape(8.dp) }
+    val itemShape = remember { RoundedCornerShape(5.dp) }
     val buttonInteraction = remember { MutableInteractionSource() }
     val popupOffsetYPx = remember(density) { with(density) { 42.dp.roundToPx() } }
 
@@ -879,7 +883,7 @@ fun EntrySortDropdownButton(
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(48.dp).clip(CircleShape)
+                .size(48.dp).clip(RoundedCornerShape(6.dp))
                 .clickable(
                     interactionSource = buttonInteraction,
                     indication = androidx.compose.material3.ripple(),
@@ -1021,7 +1025,6 @@ fun FilePathBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = remember { RoundedCornerShape(15.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val badgeTint = when (section) {
         FileToolSection.Directory -> AppColors.Primary
@@ -1032,14 +1035,14 @@ fun FilePathBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(shape)
+            .height(44.dp)
+            .explorerField()
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(),
                 onClick = onClick,
             )
-            .padding(horizontal = 2.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
@@ -1113,7 +1116,7 @@ private fun FileListContent(
                         onClick = { onItemClick(node) },
                         onLongClick = { onItemLongClick(node) },
                     )
-                    .padding(start = 18.dp, end = 8.dp),
+                    .padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 EntryArtwork(node.type)
@@ -1133,7 +1136,7 @@ private fun FileListContent(
                         style = TextStyle(
                             color = AppColors.OnSurface,
                             fontFamily = AppColors.UiFontFamily,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Normal,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
@@ -1214,7 +1217,7 @@ private fun FileGridContent(
     onItemLongClick: (FileNode) -> Unit,
 ) {
 
-    val cellShape = remember { RoundedCornerShape(16.dp) }
+    val cellShape = remember { RoundedCornerShape(8.dp) }
 
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         LazyColumn(
@@ -1522,7 +1525,7 @@ private fun SelectionActionCard(
     isDanger: Boolean = false,
     icon: @Composable (Color) -> Unit,
 ) {
-    val cardShape = remember { RoundedCornerShape(14.dp) }
+    val cardShape = remember { RoundedCornerShape(8.dp) }
     val interactionSource = remember { MutableInteractionSource() }
 
     val iconColor = when {

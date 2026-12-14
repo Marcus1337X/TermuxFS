@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Shape
@@ -40,13 +42,26 @@ fun Modifier.tactileSurface(
 ): Modifier = shadow(elevation, shape).clip(shape).background(bottomColor)
 
 internal fun Modifier.dockSurface(shape: Shape): Modifier = clip(shape)
-    .background(AppColors.SurfaceContainer)
+    .background(AppColors.Surface)
     .border(0.75.dp, AppColors.OutlineVariant, shape)
 
-internal fun Modifier.searchSurface(): Modifier {
-    val shape = RoundedCornerShape(14.dp)
-    return clip(shape).background(AppColors.SurfaceContainerHigh)
+internal fun Modifier.explorerField(focused: Boolean = false): Modifier {
+    val shape = RoundedCornerShape(6.dp)
+    return clip(shape).background(AppColors.SurfaceContainerLow)
+        .border(0.75.dp, AppColors.OutlineVariant, shape)
+        .drawBehind {
+            val stroke = if (focused) 2.dp.toPx() else 1.dp.toPx()
+            val y = size.height - stroke / 2
+            drawLine(
+                if (focused) AppColors.Primary else AppColors.OnSurfaceVariant.copy(alpha = 0.6f),
+                Offset(0f, y), Offset(size.width, y), stroke,
+            )
+        }
 }
+
+internal fun Modifier.explorerPane(): Modifier = background(AppColors.SurfaceContainerLow)
+    .drawBehind { drawLine(AppColors.OutlineVariant, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+
 
 @Composable
 fun LeadingIcon(
@@ -60,7 +75,7 @@ fun LeadingIcon(
     ) { content() }
 }
 
-internal val GroupedCardRowHeight = 68.dp
+internal val GroupedCardRowHeight = 62.dp
 
 @Composable
 internal fun <T> LazyGroupedCardList(
@@ -78,7 +93,7 @@ internal fun <T> LazyGroupedCardList(
             Column {
                 row(entry)
                 if (index < entries.lastIndex) {
-                    Box(Modifier.fillMaxWidth().padding(start = 68.dp, end = 18.dp)
+                    Box(Modifier.fillMaxWidth().padding(start = 64.dp, end = 18.dp)
                         .height(hairline).background(AppColors.OutlineVariant))
                 }
             }

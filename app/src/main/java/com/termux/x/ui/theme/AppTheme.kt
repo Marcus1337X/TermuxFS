@@ -17,23 +17,23 @@ object AppColors {
         val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         scheme = if (mode == Configuration.UI_MODE_NIGHT_YES) {
             darkColorScheme(
-                primary = Color(0xFF9ABEFF), onPrimary = Color(0xFF102957),
-                tertiary = Color(0xFFBEB1FF),
-                surface = Color(0xFF111214), onSurface = Color(0xFFF3F3F5),
-                surfaceContainerLow = Color(0xFF1D1E22), surfaceContainer = Color(0xFF202125),
-                surfaceContainerHigh = Color(0xFF292A30), onSurfaceVariant = Color(0xFFB6B7C0),
-                secondaryContainer = Color(0xFF2B4267), onSecondaryContainer = Color(0xFFE1ECFF),
-                outlineVariant = Color(0xFF414249), error = Color(0xFFFFA39D),
+                primary = Color(0xFF60CDFF), onPrimary = Color(0xFF003447),
+                tertiary = Color(0xFF8DCFFF),
+                surface = Color(0xFF202020), onSurface = Color(0xFFFFFFFF),
+                surfaceContainerLow = Color(0xFF2C2C2C), surfaceContainer = Color(0xFF303030),
+                surfaceContainerHigh = Color(0xFF383838), onSurfaceVariant = Color(0xFFC4C4C4),
+                secondaryContainer = Color(0xFF263E4A), onSecondaryContainer = Color(0xFFC6EDFF),
+                outlineVariant = Color(0xFF494949), error = Color(0xFFFFA39D),
             )
         } else {
             lightColorScheme(
-                primary = Color(0xFF1863CB), onPrimary = Color.White,
-                tertiary = Color(0xFF416D84),
-                surface = Color(0xFFFAFAFB), onSurface = Color(0xFF191A1E),
+                primary = Color(0xFF0067C0), onPrimary = Color.White,
+                tertiary = Color(0xFF125D99),
+                surface = Color(0xFFF3F3F3), onSurface = Color(0xFF1A1A1A),
                 surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFFFFFFF),
-                surfaceContainerHigh = Color(0xFFEFEFF2), onSurfaceVariant = Color(0xFF62646E),
-                secondaryContainer = Color(0xFFE7F0FC), onSecondaryContainer = Color(0xFF125CB8),
-                outlineVariant = Color(0xFFDCDDE3), error = Color(0xFFB72B3B),
+                surfaceContainerHigh = Color(0xFFF7F7F7), onSurfaceVariant = Color(0xFF606060),
+                secondaryContainer = Color(0xFFE5F3FF), onSecondaryContainer = Color(0xFF005A9E),
+                outlineVariant = Color(0xFFDCDCDC), error = Color(0xFFB72B3B),
             )
         }
     }

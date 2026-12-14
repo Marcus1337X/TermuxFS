@@ -248,13 +248,13 @@ internal fun NotesToolScreen(
                     }
                 },
             )
-            .padding(top = statusBarTopPadding + 8.dp),
+            .padding(top = statusBarTopPadding + 2.dp),
     ) {
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp)
+                .padding(start = 16.dp, end = 6.dp)
                 .height(54.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -266,13 +266,14 @@ internal fun NotesToolScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                EntryArtwork(iconSize = 26.dp)
                 Text(
                     text = "编辑",
                     style = TextStyle(
                         color = AppColors.OnSurface,
                         fontFamily = AppColors.UiFontFamily,
-                        fontSize = 29.sp,
-                        letterSpacing = (-0.7).sp,
+                        fontSize = 21.sp,
+                        letterSpacing = 0.sp,
                         fontWeight = FontWeight.SemiBold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
@@ -288,7 +289,7 @@ internal fun NotesToolScreen(
                 val toggleInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .size(48.dp).clip(CircleShape)
+                        .size(48.dp).clip(RoundedCornerShape(6.dp))
                         .clickable(
                             interactionSource = toggleInteraction,
                             indication = androidx.compose.material3.ripple(),
@@ -336,9 +337,9 @@ internal fun NotesToolScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .height(46.dp)
-                .searchSurface()
+                .padding(horizontal = 12.dp)
+                .height(44.dp)
+                .explorerField(isSearchFocused)
                 .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -412,6 +413,7 @@ internal fun NotesToolScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .explorerPane()
                 .clickable(
                     interactionSource = blankInteraction,
                     indication = null,
@@ -530,7 +532,7 @@ internal fun NotesToolScreen(
                                     }
                                 },
                             )
-                            .padding(start = 18.dp, end = 8.dp),
+                            .padding(start = 16.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         EntryArtwork()
@@ -551,7 +553,7 @@ internal fun NotesToolScreen(
                                     style = TextStyle(
                                         color = AppColors.OnSurface,
                                         fontFamily = AppColors.UiFontFamily,
-                                        fontSize = 16.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Normal,
                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                                     ),
@@ -649,7 +651,7 @@ internal fun NotesToolScreen(
             } else {
 
                 val rows = remember(displayedNotes) { displayedNotes.chunked(2) }
-                val cellShape = remember { RoundedCornerShape(16.dp) }
+                val cellShape = remember { RoundedCornerShape(8.dp) }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = listBottomPadding),
@@ -1825,10 +1827,10 @@ private fun EditExtensionFilterDropdownButton(
     var expanded by remember { mutableStateOf(false) }
     var customInput by remember { mutableStateOf("") }
     val density = LocalDensity.current
-    val menuShape = remember { RoundedCornerShape(14.dp) }
-    val itemShape = remember { RoundedCornerShape(9.dp) }
+    val menuShape = remember { RoundedCornerShape(8.dp) }
+    val itemShape = remember { RoundedCornerShape(5.dp) }
     val chipShape = remember { RoundedCornerShape(8.dp) }
-    val inputShape = remember { RoundedCornerShape(9.dp) }
+    val inputShape = remember { RoundedCornerShape(5.dp) }
     val buttonInteraction = remember { MutableInteractionSource() }
     val popupOffsetYPx = remember(density) { with(density) { 42.dp.roundToPx() } }
 
@@ -1860,7 +1862,7 @@ private fun EditExtensionFilterDropdownButton(
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(48.dp).clip(CircleShape)
+                .size(48.dp).clip(RoundedCornerShape(6.dp))
                 .clickable(
                     interactionSource = buttonInteraction,
                     indication = androidx.compose.material3.ripple(),

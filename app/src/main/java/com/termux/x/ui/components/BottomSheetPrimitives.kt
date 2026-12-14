@@ -60,10 +60,10 @@ import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.launch
 
 object UnifiedSheetTokens {
-    val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val SheetShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     val FloatingSheetShape = RoundedCornerShape(28.dp)
-    val InputShape = RoundedCornerShape(12.dp)
-    val CardShape = RoundedCornerShape(14.dp)
+    val InputShape = RoundedCornerShape(6.dp)
+    val CardShape = RoundedCornerShape(8.dp)
 
     val Background get() = AppColors.SurfaceContainer
     val Border get() = AppColors.OutlineVariant

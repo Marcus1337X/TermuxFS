@@ -13,13 +13,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.termux.x.ui.model.FileEntryType
 
 @Composable
-internal fun EntryArtwork(type: FileEntryType = FileEntryType.File) {
-    Canvas(Modifier.size(38.dp)) {
+internal fun EntryArtwork(type: FileEntryType = FileEntryType.File, iconSize: Dp = 36.dp) {
+    Canvas(Modifier.size(iconSize)) {
         scale(size.minDimension / 38f, pivot = Offset.Zero) {
-            val radius = CornerRadius(4f)
+            val radius = CornerRadius(2.5f)
             if (type == FileEntryType.File) {
                 val page = Path().apply {
                     moveTo(10f, 3f)
@@ -33,8 +34,8 @@ internal fun EntryArtwork(type: FileEntryType = FileEntryType.File) {
                     quadraticTo(6f, 3f, 10f, 3f)
                     close()
                 }
-                drawPath(page, Color(0xFFE6EBF2))
-                drawPath(page, Color(0xFFBFCCDD), style = Stroke(0.7f))
+                drawPath(page, Color(0xFFFAFCFF))
+                drawPath(page, Color(0xFFA4AFBB), style = Stroke(0.7f))
                 val fold = Path().apply {
                     moveTo(22f, 3f)
                     lineTo(22f, 10f)
@@ -42,18 +43,19 @@ internal fun EntryArtwork(type: FileEntryType = FileEntryType.File) {
                     lineTo(32f, 13f)
                     close()
                 }
-                drawPath(fold, Color(0xFFA1B1C5))
+                drawPath(fold, Color(0xFFBBCFE2))
+                drawRoundRect(Color(0xFF287CC1), Offset(4f, 17f), Size(5f, 12f), CornerRadius(1f))
                 repeat(3) { line ->
                     val y = 17f + line * 5f
-                    drawLine(Color(0xFF748699), Offset(12f, y), Offset(if (line == 2) 21f else 26f, y), 1.8f, StrokeCap.Round)
+                    drawLine(Color(0xFF5F7E98), Offset(12f, y), Offset(if (line == 2) 21f else 26f, y), 1.8f, StrokeCap.Round)
                 }
             } else {
                 val project = type == FileEntryType.ProjectFolder
-                val base = if (project) Color(0xFF48718D) else Color(0xFF387ED3)
-                val front = if (project) Color(0xFF61889A) else Color(0xFF6899D3)
+                val base = if (project) Color(0xFF175FA4) else Color(0xFFE6A23F)
+                val front = if (project) Color(0xFF438DC1) else Color(0xFFF7CA60)
                 drawRoundRect(base, Offset(2f, 6f), Size(16f, 15f), radius)
                 drawRoundRect(base, Offset(2f, 9f), Size(34f, 23f), radius)
-                drawRoundRect(Color(0xFFEDF5FF), Offset(5f, 11f), Size(28f, 16f), CornerRadius(2f))
+                drawRoundRect(Color(0xFFFFFEF6), Offset(5f, 11f), Size(28f, 16f), CornerRadius(2f))
                 drawRoundRect(front, Offset(2f, 14f), Size(34f, 19f), radius)
                 if (project) {
                     for (side in listOf(-1f, 1f)) {
