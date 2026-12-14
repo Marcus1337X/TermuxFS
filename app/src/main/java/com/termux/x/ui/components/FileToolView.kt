@@ -1369,15 +1369,19 @@ private fun FileSelectionBottomPanel(
         ) { color, size ->
             if (availability.extract) OpExtractIcon(color, size) else OpCompressIcon(color, size)
         }
+        DockDivider()
         SelectionAction("复制", { onOperationClick(FileOperation.Copy) }, availability.copy) { color, size ->
             OpCopyIcon(color, size)
         }
+        DockDivider()
         SelectionAction("移动", { onOperationClick(FileOperation.Move) }, availability.move) { color, size ->
             OpMoveScissorsIcon(color, size)
         }
-        SelectionAction("重命名", { onOperationClick(FileOperation.Rename) }, availability.rename) { color, size ->
+        DockDivider()
+        SelectionAction("命名", { onOperationClick(FileOperation.Rename) }, availability.rename) { color, size ->
             OpRenamePencilIcon(color, size)
         }
+        DockDivider()
         SelectionAction("删除", { onOperationClick(FileOperation.Delete) }, availability.delete, isDanger = true) { color, size ->
             OpDeleteTrashIcon(color, size)
         }

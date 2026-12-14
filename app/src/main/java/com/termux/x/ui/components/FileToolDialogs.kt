@@ -1,13 +1,10 @@
 package com.termux.x.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -715,8 +712,8 @@ fun TargetDirectoryPickerSheet(
     }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var isExecuting by remember { mutableStateOf(false) }
-    var localToast by remember { mutableStateOf<String?>(null) }
-    var localToastVersion by remember { mutableIntStateOf(0) }
+    var folderMessage by remember { mutableStateOf<String?>(null) }
+    var folderMessageVersion by remember { mutableIntStateOf(0) }
 
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -728,10 +725,10 @@ fun TargetDirectoryPickerSheet(
     val offsetY = remember { Animatable(with(density) { unifiedHeight.toPx() }) }
     var isClosing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(localToastVersion) {
-        if (localToastVersion > 0 && localToast != null) {
+    LaunchedEffect(folderMessageVersion) {
+        if (folderMessageVersion > 0 && folderMessage != null) {
             delay(1500L)
-            localToast = null
+            folderMessage = null
         }
     }
 
@@ -1075,16 +1072,13 @@ fun TargetDirectoryPickerSheet(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                if (validationError != null) {
-                    Text(
-                        text = validationError,
-                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp),
-                        color = UnifiedSheetTokens.DangerAccent,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val message = folderMessage
+                when {
+                    message != null -> DockHint(message)
+                    editing -> DockHint("请选择存储位置")
+                    isLoadingCurrent -> DockHint("读取中…")
+                    validationError != null -> DockHint(validationError, UnifiedSheetTokens.DangerAccent)
+                    else -> DockHint("子目录 ${subDirectories.size} 个")
                 }
 
                 PickerActions(
@@ -1094,7 +1088,6 @@ fun TargetDirectoryPickerSheet(
                     onRoot = { currentSegments = storageRoot },
                     onUp = { if (parentSegments != null) currentSegments = parentSegments },
                     onCreate = { showNewFolderDialog = true },
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1109,17 +1102,6 @@ fun TargetDirectoryPickerSheet(
                         onConfirmTarget(currentSegments)
                     },
                 )
-            }
-
-            AnimatedVisibility(
-                visible = localToast != null,
-                enter = fadeIn(tween(140)),
-                exit = fadeOut(tween(180)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 108.dp),
-            ) {
-                FileActionToastPill(message = localToast.orEmpty())
             }
         }
 
@@ -1140,12 +1122,12 @@ fun TargetDirectoryPickerSheet(
                         try {
                             onCreateFolderAt(currentSegments, newFolderName)
                             currentSegments = currentSegments + newFolderName
-                            localToast = "已创建目录"
+                            folderMessage = "已创建目录"
                         } catch (e: Exception) {
-                            localToast = e.message ?: "创建失败"
+                            folderMessage = e.message ?: "创建失败"
                         } finally {
                             isExecuting = false
-                            localToastVersion++
+                            folderMessageVersion++
                         }
                     }
 

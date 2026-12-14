@@ -818,9 +818,12 @@ private fun NotesSelectionBottomPanel(
     onDelete: () -> Unit,
 ) {
     SelectionPanel(selectedCount, onSelectAll, onCancel) {
-        SelectionAction("重命名", onRename, canRename) { color, size -> OpRenamePencilIcon(color, size) }
+        SelectionAction("命名", onRename, canRename) { color, size -> OpRenamePencilIcon(color, size) }
+        DockDivider()
         SelectionAction("分组", onMoveGroup) { color, size -> FileFolderIcon(color, size) }
+        DockDivider()
         SelectionAction("导出", onExport) { color, size -> OpCopyIcon(color, size) }
+        DockDivider()
         SelectionAction("删除", onDelete, isDanger = true) { color, size -> OpDeleteTrashIcon(color, size) }
     }
 }

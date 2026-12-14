@@ -55,7 +55,6 @@ import com.termux.x.ui.model.ToolsSubTool
 import com.termux.x.ui.theme.AppColors as Palette
 import kotlin.math.abs
 
-private val PickerDockWidth = 168.dp
 private val DrawerHandleHeight = 16.dp
 private val DrawerBodyHeight = 48.dp
 private val NavigationHeight = 56.dp
@@ -128,6 +127,14 @@ private fun DrawerHandle(drawer: WorkspaceDrawer, progress: Float, settled: Bool
 }
 
 @Composable
+internal fun DockDivider() {
+    Spacer(
+        Modifier.width(0.dp).wrapContentWidth(unbounded = true)
+            .size(0.75.dp, 20.dp).background(Palette.OutlineVariant, CircleShape),
+    )
+}
+
+@Composable
 private fun DockItem(
     label: String,
     tint: Color,
@@ -148,6 +155,20 @@ private fun DockItem(
 }
 
 @Composable
+internal fun DockHint(message: String, color: Color = Palette.OnSurfaceVariant) {
+    Box(Modifier.fillMaxWidth().height(DrawerHandleHeight), contentAlignment = Alignment.Center) {
+        Text(
+            message,
+            color = color,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 internal fun SelectionPanel(
     selectedCount: Int,
     onSelectAll: () -> Unit,
@@ -155,21 +176,15 @@ internal fun SelectionPanel(
     actions: @Composable RowScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().background(Palette.Surface)) {
+        DockHint("已选 $selectedCount 项")
         Row(
             Modifier.fillMaxWidth().height(DrawerBodyHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "已选 $selectedCount 项",
-                modifier = Modifier.weight(1f).padding(start = 16.dp),
-                color = Palette.OnSurfaceVariant,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
             SelectionControl("全选", Palette.Primary, onSelectAll) { tint, size ->
                 SelectAllIcon(tint, size)
             }
+            DockDivider()
             SelectionControl("取消", Palette.OnSurface, onCancel) { tint, size ->
                 CancelCrossSmallIcon(tint, size)
             }
@@ -182,17 +197,16 @@ internal fun SelectionPanel(
 }
 
 @Composable
-private fun SelectionControl(
+private fun RowScope.SelectionControl(
     label: String,
     tint: Color,
     onClick: () -> Unit,
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxHeight().clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
+        Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         icon(tint, Modifier.size(18.dp))
         Text(label, color = tint, fontSize = 13.sp, maxLines = 1)
@@ -230,7 +244,7 @@ private fun PickerAction(
 ) {
     DockItem(
         label, if (enabled) tint else UnifiedSheetTokens.DisabledText,
-        modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick), icon,
+        modifier.fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick), icon,
     )
 }
 
@@ -242,19 +256,20 @@ internal fun PickerActions(
     onRoot: () -> Unit,
     onUp: () -> Unit,
     onCreate: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.width(PickerDockWidth)
+        Modifier.fillMaxWidth().height(NavigationHeight)
             .dockSurface(RoundedCornerShape(8.dp)),
     ) {
         val button = Modifier.weight(1f)
         PickerAction("根目录", Palette.OnSurface, onRoot, button, canReturnRoot) { tint, size ->
             FileFolderIcon(tint, size)
         }
+        DockDivider()
         PickerAction("上一级", Palette.OnSurface, onUp, button, canReturnUp) { tint, size ->
             ReturnUpLevelIcon(tint, size)
         }
+        DockDivider()
         PickerAction("新建", Palette.Primary, onCreate, button, canCreate) { tint, size ->
             PlusActionIcon(tint, size)
         }
@@ -357,7 +372,7 @@ internal fun BoxScope.WorkspaceDock(
                     }
                     .background(Palette.Surface),
             ) {
-                QuickActions(onCreate, onUp, left)
+                QuickActions(onCreate, onUp, left.takeUnless { active == ToolsSubTool.Projects && onUp == null })
             }
         }
         NavigationCapsule(active, onSelect)
@@ -368,7 +383,7 @@ internal fun BoxScope.WorkspaceDock(
 private fun QuickActions(
     onCreate: () -> Unit,
     onUp: (() -> Unit)?,
-    left: @Composable (Modifier) -> Unit,
+    left: (@Composable (Modifier) -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().requiredHeight(DrawerBodyHeight)
@@ -376,11 +391,15 @@ private fun QuickActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val button = Modifier.weight(1f).fillMaxHeight()
-        left(button)
+        if (left != null) {
+            left(button)
+            DockDivider()
+        }
         if (onUp != null) {
             DockAction("上一级", Palette.OnSurface, onUp, button) { tint, size ->
                 Icon(Icons.Outlined.ArrowUpward, null, size, tint = tint)
             }
+            DockDivider()
         }
         DockAction("新建", Palette.Primary, onCreate, button) { tint, size ->
             PlusActionIcon(tint, size)
@@ -410,7 +429,8 @@ private fun NavigationCapsule(
             }
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
-            ToolsSubTool.entries.forEach { tool ->
+            ToolsSubTool.entries.forEachIndexed { index, tool ->
+                if (index > 0) DockDivider()
                 val selected = active == tool
                 val tint = if (selected) Palette.Primary else Palette.OnSurfaceVariant
                 DockItem(
