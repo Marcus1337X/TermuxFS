@@ -44,6 +44,22 @@ def find(*labels, tap=False, hold=False):
     raise AssertionError(labels)
 
 
+def check_dock(left, middle=None):
+    keys = (left, middle, "新建", "文件", "项目", "编辑")
+    positions = {}
+    for node in ET.parse(out / "view.xml").iter("node"):
+        name = node.get("text")
+        if name in keys and name:
+            x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+            positions[name] = max(positions.get(name, (0, 0)), ((y + bottom) // 2, (x + right) // 2))
+    for top, tab in zip(keys[:3], keys[3:]):
+        if top:
+            y, x = positions[top]
+            tab_y, tab_x = positions[tab]
+            assert y < tab_y and abs(x - tab_x) < 8, positions
+    return positions["新建"]
+
+
 def click(*labels):
     find(*labels, tap=True)
 
@@ -70,6 +86,7 @@ try:
     find("work")
     labels = {node.get("text") for node in ET.parse(out / "view.xml").iter("node")}
     assert labels.isdisjoint({"storage", "editor-storage", "project-storage"})
+    create_position = check_dock("应用")
     snapshot("files")
     click("网格视图")
     find("列表视图")
@@ -82,6 +99,7 @@ try:
     find("网格视图")
     click("work")
     find("上一级")
+    assert check_dock("根目录", "上一级") == create_position
     snapshot("file-navigation")
     (out / "file-navigation.xml").write_bytes((out / "view.xml").read_bytes())
     click("根目录")
@@ -106,6 +124,7 @@ try:
     click("example")
     click("src")
     find("/project-storage/example/src")
+    assert check_dock("根目录", "上一级") == create_position
     snapshot("subdirectory")
     click("上一级")
     find("/project-storage/example")

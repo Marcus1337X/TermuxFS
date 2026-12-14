@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,20 +24,6 @@ import androidx.compose.ui.unit.sp
 import com.termux.x.ui.model.NoteGroup
 import com.termux.x.ui.model.ToolsSubTool
 import com.termux.x.ui.theme.AppColors as Palette
-
-@Composable
-private fun DockRow(
-    modifier: Modifier,
-    left: @Composable () -> Unit,
-    right: @Composable () -> Unit,
-    center: @Composable () -> Unit,
-) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { left() }
-        Box(Modifier.weight(2f)) { center() }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { right() }
-    }
-}
 
 @Composable
 private fun DockItem(
@@ -101,50 +87,6 @@ internal fun PickerActions(
     }
 }
 
-private val DirectoryDockShape = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    val side = w / 4f
-    val mid = h / 2f
-    val r = minOf(h / 4f, side / 2f)
-    val inset = r * 0.6f
-    moveTo(0f, r)
-    quadraticTo(0f, 0f, r, 0f)
-    lineTo(side - r, 0f)
-    quadraticTo(side, 0f, side, r)
-    lineTo(side, mid - inset)
-    quadraticTo(side, mid, side + inset, mid)
-    lineTo(w - side - inset, mid)
-    quadraticTo(w - side, mid, w - side, mid - inset)
-    lineTo(w - side, r)
-    quadraticTo(w - side, 0f, w - side + r, 0f)
-    lineTo(w - r, 0f)
-    quadraticTo(w, 0f, w, r)
-    lineTo(w, h - r)
-    quadraticTo(w, h, w - r, h)
-    lineTo(r, h)
-    quadraticTo(0f, h, 0f, h - r)
-    close()
-}
-
-@Composable
-internal fun DirectoryActions(onRoot: () -> Unit, onUp: () -> Unit) {
-    DockRow(
-        modifier = Modifier,
-        left = {
-            DockAction("根目录", Palette.OnSurface, onRoot) { tint, size ->
-                FileFolderIcon(tint, size)
-            }
-        },
-        right = {
-            DockAction("上一级", Palette.OnSurface, onUp) { tint, size ->
-                ReturnUpLevelIcon(tint, size)
-            }
-        },
-        center = {},
-    )
-}
-
 @Composable
 internal fun GroupAction(name: String, onClick: () -> Unit) {
     DockAction(
@@ -161,43 +103,47 @@ internal fun WorkspaceDock(
     active: ToolsSubTool,
     onSelect: (ToolsSubTool) -> Unit,
     onCreate: () -> Unit,
-    directoryActions: (@Composable () -> Unit)? = null,
+    onUp: (() -> Unit)? = null,
     left: @Composable () -> Unit,
 ) {
-    val shape = if (directoryActions == null) CircleShape else DirectoryDockShape
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp).recessedWell(shape)) {
-        directoryActions?.invoke()
-        DockRow(
-            modifier = Modifier,
-            left = left,
-            right = {
-                DockAction("新建", Palette.Primary, onCreate) { tint, size ->
-                    PlusActionIcon(tint, size)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)
+            .recessedWell(RoundedCornerShape(36.dp)),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { left() }
+            Box(Modifier.weight(1f)) {
+                if (onUp != null) {
+                    DockAction("上一级", Palette.OnSurface, onUp) { tint, size ->
+                        ReturnUpLevelIcon(tint, size)
+                    }
                 }
-            },
-        ) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val tabWidth = maxWidth / ToolsSubTool.entries.size
-                val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
-                Box(Modifier.matchParentSize()) {
-                    Box(
-                        Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 2.dp, vertical = 5.dp)
-                            .tactileSurface(CircleShape, Palette.SecondaryContainer)
-                    )
-                }
-                Row(Modifier.fillMaxWidth().selectableGroup()) {
-                    ToolsSubTool.entries.forEach { tool ->
-                        val selected = active == tool
-                        val tint = if (selected) Palette.OnSecondaryContainer else Palette.OnSurfaceVariant
-                        DockItem(
-                            tool.title, tint,
-                            Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onSelect(tool) }),
-                        ) { color, size ->
-                            when (tool) {
-                                ToolsSubTool.Files -> FileFolderIcon(color, size)
-                                ToolsSubTool.Projects -> ProjectFolderIcon(color, size)
-                                ToolsSubTool.Notes -> EditToolIcon(color, size)
-                            }
+            }
+            DockAction("新建", Palette.Primary, onCreate, Modifier.weight(1f)) { tint, size ->
+                PlusActionIcon(tint, size)
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val tabWidth = maxWidth / ToolsSubTool.entries.size
+            val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
+            Box(Modifier.matchParentSize()) {
+                Box(
+                    Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 10.dp, vertical = 5.dp)
+                        .tactileSurface(CircleShape, Palette.SecondaryContainer)
+                )
+            }
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                ToolsSubTool.entries.forEach { tool ->
+                    val selected = active == tool
+                    val tint = if (selected) Palette.OnSecondaryContainer else Palette.OnSurfaceVariant
+                    DockItem(
+                        tool.title, tint,
+                        Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onSelect(tool) }),
+                    ) { color, size ->
+                        when (tool) {
+                            ToolsSubTool.Files -> FileFolderIcon(color, size)
+                            ToolsSubTool.Projects -> ProjectFolderIcon(color, size)
+                            ToolsSubTool.Notes -> EditToolIcon(color, size)
                         }
                     }
                 }

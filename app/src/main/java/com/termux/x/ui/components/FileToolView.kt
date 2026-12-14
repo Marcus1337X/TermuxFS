@@ -581,11 +581,13 @@ fun FileToolScreen(
                 active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
                 onSelect = onSelectSubTool,
                 onCreate = { onRequestCreateEntry(isProjectRoot) },
-                directoryActions = if (sectionPath.isEmpty()) null else (@Composable {
-                    DirectoryActions(::navigateToRoot, ::navigateUp)
-                }),
+                onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
             ) {
-                when (section) {
+                if (sectionPath.isNotEmpty()) {
+                    DockAction("根目录", AppColors.OnSurface, ::navigateToRoot) { tint, size ->
+                        FileFolderIcon(tint, size)
+                    }
+                } else when (section) {
                     FileToolSection.Directory -> DockAction("应用", AppColors.Primary, onStorageSwitch) { tint, size ->
                         HomeHouseIcon(tint, size)
                     }
