@@ -25,6 +25,8 @@ import com.termux.x.ui.model.NoteGroup
 import com.termux.x.ui.model.ToolsSubTool
 import com.termux.x.ui.theme.AppColors as Palette
 
+private val DockWidth = 216.dp
+
 @Composable
 private fun DockItem(
     label: String,
@@ -33,11 +35,11 @@ private fun DockItem(
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
     Column(
-        modifier.heightIn(min = 56.dp).padding(vertical = 4.dp),
+        modifier.heightIn(min = 48.dp).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        icon(tint, Modifier.size(23.dp))
+        icon(tint, Modifier.size(20.dp))
         Text(
             label, color = tint, fontWeight = FontWeight.Medium,
             fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -71,7 +73,7 @@ internal fun PickerActions(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.width(216.dp)
+        modifier.width(DockWidth)
             .tactileSurface(CircleShape, Palette.SurfaceContainerHigh),
     ) {
         val button = Modifier.weight(1f)
@@ -107,8 +109,9 @@ internal fun WorkspaceDock(
     left: @Composable () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)
-            .recessedWell(RoundedCornerShape(36.dp)),
+        Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
+            .width(DockWidth).padding(top = 8.dp, bottom = 10.dp)
+            .recessedWell(RoundedCornerShape(28.dp)),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { left() }
@@ -128,7 +131,7 @@ internal fun WorkspaceDock(
             val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
             Box(Modifier.matchParentSize()) {
                 Box(
-                    Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 10.dp, vertical = 5.dp)
+                    Modifier.offset(x = offset).width(tabWidth).fillMaxHeight().padding(horizontal = 5.dp, vertical = 3.dp)
                         .tactileSurface(CircleShape, Palette.SecondaryContainer)
                 )
             }

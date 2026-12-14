@@ -47,7 +47,9 @@ def find(*labels, tap=False, hold=False):
 def check_dock(left, middle=None):
     keys = (left, middle, "新建", "文件", "项目", "编辑")
     positions = {}
-    for node in ET.parse(out / "view.xml").iter("node"):
+    nodes = list(ET.parse(out / "view.xml").iter("node"))
+    width = max(int(re.findall(r"\d+", node.get("bounds"))[2]) for node in nodes)
+    for node in nodes:
         name = node.get("text")
         if name in keys and name:
             x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
@@ -57,6 +59,10 @@ def check_dock(left, middle=None):
             y, x = positions[top]
             tab_y, tab_x = positions[tab]
             assert y < tab_y and abs(x - tab_x) < 8, positions
+    centers = [positions[key][1] for key in keys[3:]]
+    assert abs(centers[1] - width / 2) < 8, centers
+    assert abs(centers[0] + centers[2] - width) < 8, centers
+    assert 0 < centers[2] - centers[0] < width / 2, centers
     return positions["新建"]
 
 
