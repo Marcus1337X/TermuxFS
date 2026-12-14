@@ -95,11 +95,7 @@ import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-private val FileCardSurfaceIdle get() = AppColors.SurfaceContainer.copy(alpha = 0.50f)
-private val FileActionDisabledBg get() = AppColors.SurfaceContainer.copy(alpha = 0.24f)
-private val FileActionDisabledColor get() = AppColors.OnSurfaceVariant.copy(alpha = 0.36f)
 private val FileSelectionUncheckedDot get() = AppColors.OnSurfaceVariant.copy(alpha = 0.50f)
-private val FileDeleteAccent get() = AppColors.Error
 
 @Composable
 internal fun FileToolScreen(
@@ -1365,209 +1361,26 @@ private fun FileSelectionBottomPanel(
     onCancel: () -> Unit,
     onOperationClick: (FileOperation) -> Unit,
 ) {
-    val selectAllInteraction = remember { MutableInteractionSource() }
-    val cancelInteraction = remember { MutableInteractionSource() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(32.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "已选 $selectedCount 项",
-                style = TextStyle(
-                    color = AppColors.OnSurfaceVariant,
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 13.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(30.dp)
-                        .clip(CircleShape)
-                        .background(AppColors.SurfaceContainer.copy(alpha = 0.72f))
-                        .border(
-                            width = 1.dp,
-                            color = AppColors.Primary.copy(alpha = 0.60f),
-                            shape = CircleShape,
-                        )
-                        .clickable(
-                            interactionSource = selectAllInteraction,
-                            indication = null,
-                            onClick = onSelectAll,
-                        )
-                        .padding(horizontal = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    SelectAllIcon(
-                        color = AppColors.Primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = "全选",
-                        style = TextStyle(
-                            color = AppColors.Primary,
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 12.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .height(30.dp)
-                        .clip(CircleShape)
-                        .background(FileCardSurfaceIdle)
-                        .border(
-                            width = 1.dp,
-                            color = AppColors.OnSurfaceVariant.copy(alpha = 0.38f),
-                            shape = CircleShape,
-                        )
-                        .clickable(
-                            interactionSource = cancelInteraction,
-                            indication = null,
-                            onClick = onCancel,
-                        )
-                        .padding(horizontal = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    CancelCrossSmallIcon(
-                        color = AppColors.OnSurface,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Text(
-                        text = "取消",
-                        style = TextStyle(
-                            color = AppColors.OnSurface,
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 12.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                    )
-                }
-            }
+    SelectionPanel(selectedCount, onSelectAll, onCancel) {
+        SelectionAction(
+            if (availability.extract) "解压" else "压缩",
+            { onOperationClick(FileOperation.Archive) },
+            enabled = availability.archive,
+        ) { color, size ->
+            if (availability.extract) OpExtractIcon(color, size) else OpCompressIcon(color, size)
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SelectionActionCard(
-                label = if (availability.extract) "解压" else "压缩",
-                enabled = availability.archive,
-                onClick = { onOperationClick(FileOperation.Archive) },
-                modifier = Modifier.weight(1f),
-            ) { iconColor ->
-                if (availability.extract) OpExtractIcon(iconColor, Modifier.size(19.dp))
-                else OpCompressIcon(iconColor, Modifier.size(19.dp))
-            }
-            SelectionActionCard(
-                label = "复制",
-                enabled = availability.copy,
-                onClick = { onOperationClick(FileOperation.Copy) },
-                modifier = Modifier.weight(1f),
-            ) { iconColor ->
-                OpCopyIcon(iconColor, Modifier.size(19.dp))
-            }
-            SelectionActionCard(
-                label = "移动",
-                enabled = availability.move,
-                onClick = { onOperationClick(FileOperation.Move) },
-                modifier = Modifier.weight(1f),
-            ) { iconColor ->
-                OpMoveScissorsIcon(iconColor, Modifier.size(19.dp))
-            }
-            SelectionActionCard(
-                label = "重命名",
-                enabled = availability.rename,
-                onClick = { onOperationClick(FileOperation.Rename) },
-                modifier = Modifier.weight(1f),
-            ) { iconColor ->
-                OpRenamePencilIcon(iconColor, Modifier.size(19.dp))
-            }
-            SelectionActionCard(
-                label = "删除",
-                enabled = availability.delete,
-                isDanger = true,
-                onClick = { onOperationClick(FileOperation.Delete) },
-                modifier = Modifier.weight(1f),
-            ) { iconColor ->
-                OpDeleteTrashIcon(iconColor, Modifier.size(19.dp))
-            }
+        SelectionAction("复制", { onOperationClick(FileOperation.Copy) }, availability.copy) { color, size ->
+            OpCopyIcon(color, size)
         }
-    }
-}
-
-@Composable
-private fun SelectionActionCard(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isDanger: Boolean = false,
-    icon: @Composable (Color) -> Unit,
-) {
-    val cardShape = remember { RoundedCornerShape(8.dp) }
-    val interactionSource = remember { MutableInteractionSource() }
-
-    val iconColor = when {
-        !enabled -> FileActionDisabledColor
-        isDanger -> FileDeleteAccent
-        else -> AppColors.OnSurface
-    }
-    val labelColor = when {
-        !enabled -> FileActionDisabledColor
-        isDanger -> FileDeleteAccent
-        else -> AppColors.OnSurfaceVariant
-    }
-
-    Column(
-        modifier = modifier
-            .height(54.dp)
-            .tactileSurface(
-                shape = cardShape,
-                bottomColor = if (enabled) AppColors.SurfaceContainer else FileActionDisabledBg,
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
-                enabled = enabled,
-                onClick = onClick,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        icon(iconColor)
-        Spacer(modifier = Modifier.height(5.dp))
-        Text(
-            text = label,
-            style = TextStyle(
-                color = labelColor,
-                fontFamily = AppColors.UiFontFamily,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-            maxLines = 1,
-        )
+        SelectionAction("移动", { onOperationClick(FileOperation.Move) }, availability.move) { color, size ->
+            OpMoveScissorsIcon(color, size)
+        }
+        SelectionAction("重命名", { onOperationClick(FileOperation.Rename) }, availability.rename) { color, size ->
+            OpRenamePencilIcon(color, size)
+        }
+        SelectionAction("删除", { onOperationClick(FileOperation.Delete) }, availability.delete, isDanger = true) { color, size ->
+            OpDeleteTrashIcon(color, size)
+        }
     }
 }
 

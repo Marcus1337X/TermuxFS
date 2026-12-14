@@ -115,7 +115,6 @@ import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val NoteCardBgIdle get() = AppColors.SurfaceContainer.copy(alpha = 0.50f)
 
 internal fun buildSearchHighlightedName(
     text: String,
@@ -818,132 +817,11 @@ private fun NotesSelectionBottomPanel(
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val selectAllInteraction = remember { MutableInteractionSource() }
-    val cancelInteraction = remember { MutableInteractionSource() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "已选 $selectedCount 项",
-                modifier = Modifier.weight(1f),
-                style = TextStyle(
-                    color = AppColors.OnSurface,
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 13.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
-            Box(
-                modifier = Modifier
-                    .height(28.dp)
-                    .clip(CircleShape)
-                    .background(AppColors.SurfaceContainer.copy(alpha = 0.52f))
-                    .border(1.dp, AppColors.Primary.copy(alpha = 0.55f), CircleShape)
-                    .clickable(selectAllInteraction, null, onClick = onSelectAll)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "全选",
-                    style = TextStyle(
-                        color = AppColors.Primary,
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 12.5.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .height(28.dp)
-                    .clip(CircleShape)
-                    .background(NoteCardBgIdle)
-                    .border(1.dp, AppColors.OnSurfaceVariant.copy(alpha = 0.38f), CircleShape)
-                    .clickable(cancelInteraction, null, onClick = onCancel)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "取消",
-                    style = TextStyle(
-                        color = AppColors.OnSurfaceVariant,
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 12.5.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            NoteActionCard("重命名", enabled = canRename, modifier = Modifier.weight(1f), onClick = onRename) { color ->
-                OpRenamePencilIcon(color, Modifier.size(22.dp))
-            }
-            NoteActionCard("分组", enabled = true, modifier = Modifier.weight(1f), onClick = onMoveGroup) { color ->
-                FileFolderIcon(color, Modifier.size(22.dp))
-            }
-            NoteActionCard("导出", enabled = true, modifier = Modifier.weight(1f), onClick = onExport) { color ->
-                OpCopyIcon(color, Modifier.size(22.dp))
-            }
-            NoteActionCard("删除", enabled = true, isDanger = true, modifier = Modifier.weight(1f), onClick = onDelete) { color ->
-                OpDeleteTrashIcon(color, Modifier.size(22.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun NoteActionCard(
-    label: String,
-    enabled: Boolean,
-    isDanger: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-    icon: @Composable (Color) -> Unit,
-) {
-    val shape = remember { RoundedCornerShape(12.dp) }
-    val interaction = remember { MutableInteractionSource() }
-    val bgColor = if (enabled) NoteCardBgIdle else UnifiedSheetTokens.DisabledBg
-    val contentColor = when {
-        !enabled -> UnifiedSheetTokens.DisabledText
-        isDanger -> UnifiedSheetTokens.DangerAccent
-        else -> AppColors.OnSurface
-    }
-
-    Column(
-        modifier = modifier
-            .height(54.dp)
-            .clip(shape)
-            .background(bgColor)
-            .clickable(interaction, null, enabled = enabled, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        icon(contentColor)
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = TextStyle(
-                color = contentColor,
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 12.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-        )
+    SelectionPanel(selectedCount, onSelectAll, onCancel) {
+        SelectionAction("重命名", onRename, canRename) { color, size -> OpRenamePencilIcon(color, size) }
+        SelectionAction("分组", onMoveGroup) { color, size -> FileFolderIcon(color, size) }
+        SelectionAction("导出", onExport) { color, size -> OpCopyIcon(color, size) }
+        SelectionAction("删除", onDelete, isDanger = true) { color, size -> OpDeleteTrashIcon(color, size) }
     }
 }
 

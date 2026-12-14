@@ -148,6 +148,78 @@ private fun DockItem(
 }
 
 @Composable
+internal fun SelectionPanel(
+    selectedCount: Int,
+    onSelectAll: () -> Unit,
+    onCancel: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().background(Palette.SurfaceContainer)) {
+        Row(
+            Modifier.fillMaxWidth().height(DrawerBodyHeight),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "已选 $selectedCount 项",
+                modifier = Modifier.weight(1f).padding(start = 16.dp),
+                color = Palette.OnSurfaceVariant,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            SelectionControl("全选", Palette.Primary, onSelectAll) { tint, size ->
+                SelectAllIcon(tint, size)
+            }
+            SelectionControl("取消", Palette.OnSurface, onCancel) { tint, size ->
+                CancelCrossSmallIcon(tint, size)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().height(NavigationHeight).dockSurface(RoundedCornerShape(8.dp)),
+            content = actions,
+        )
+    }
+}
+
+@Composable
+private fun SelectionControl(
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    icon: @Composable (Color, Modifier) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxHeight().clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        icon(tint, Modifier.size(18.dp))
+        Text(label, color = tint, fontSize = 13.sp, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun RowScope.SelectionAction(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    isDanger: Boolean = false,
+    icon: @Composable (Color, Modifier) -> Unit,
+) {
+    val tint = when {
+        !enabled -> Palette.OnSurfaceVariant.copy(alpha = 0.38f)
+        isDanger -> Palette.Error
+        else -> Palette.OnSurface
+    }
+    DockItem(
+        label, tint,
+        Modifier.weight(1f).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        icon,
+    )
+}
+
+@Composable
 private fun PickerAction(
     label: String,
     tint: Color,
