@@ -201,18 +201,19 @@ internal fun DockAction(
     val scale by animateFloatAsState(
         if (pressed) 0.88f else 1f, tween(if (pressed) 80 else 160), label = "快捷操作",
     )
-    TooltipBox(
-        modifier = modifier,
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-        tooltip = { PlainTooltip { Text(label) } },
-        state = rememberTooltipState(),
-    ) {
-        Box(
-            Modifier.fillMaxSize().clickable(interaction, null, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
+    Box(modifier) {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+            tooltip = { PlainTooltip { Text(label) } },
+            state = rememberTooltipState(),
         ) {
-            Box(Modifier.scale(scale)) { icon(tint, Modifier.size(24.dp)) }
+            Box(
+                Modifier.fillMaxSize().clickable(interaction, null, role = Role.Button, onClick = onClick)
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.scale(scale)) { icon(tint, Modifier.size(24.dp)) }
+            }
         }
     }
 }
@@ -317,7 +318,7 @@ private fun NavigationCapsule(
 ) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(NavigationHeight)
-            .glassSurface(RoundedCornerShape(24.dp), 8.dp),
+            .glassSurface(RoundedCornerShape(24.dp), 4.dp),
     ) {
         val tabWidth = maxWidth / ToolsSubTool.entries.size
         val offset by animateDpAsState(tabWidth * active.ordinal, tween(160), label = "导航")
