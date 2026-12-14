@@ -154,7 +154,7 @@ internal fun SelectionPanel(
     onCancel: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().background(Palette.SurfaceContainer)) {
+    Column(Modifier.fillMaxWidth().background(Palette.Surface)) {
         Row(
             Modifier.fillMaxWidth().height(DrawerBodyHeight),
             verticalAlignment = Alignment.CenterVertically,
@@ -355,7 +355,7 @@ internal fun BoxScope.WorkspaceDock(
                             if (!drawer.expanded || progress < 1f) down.consume()
                         }
                     }
-                    .background(Palette.SurfaceContainer),
+                    .background(Palette.Surface),
             ) {
                 QuickActions(onCreate, onUp, left)
             }
