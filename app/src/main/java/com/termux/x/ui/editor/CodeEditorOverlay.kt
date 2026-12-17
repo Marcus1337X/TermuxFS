@@ -3,6 +3,7 @@ package com.termux.x.ui.editor
 import android.annotation.SuppressLint
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Typeface as AndroidTypeface
+import android.view.ViewGroup.LayoutParams
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -2126,6 +2127,7 @@ private fun WebPreviewOverlay(
             factory = { ctx ->
                 val page = WebPreviewSource(previewKind, content)
                 WebView(ctx).apply {
+                    layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
                     setBackgroundColor(EditorColors.Background.toArgb())
                     settings.blockNetworkLoads = true
                     settings.javaScriptEnabled = true
