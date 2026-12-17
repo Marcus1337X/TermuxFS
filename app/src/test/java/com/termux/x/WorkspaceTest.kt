@@ -46,12 +46,13 @@ class WorkspaceTest {
         assertEquals(listOf(grouped), state.filteredAndSortedNotes("b.md", searchScope = EditSearchScope.Global))
     }
 
-    @Test fun groupFilterAndExtensionCanBeCombined() {
+    @Test fun fileNameSearchRespectsSelectedGroup() {
         val a = NoteItem("a", "a.txt", "work")
         val b = NoteItem("b", "b.md")
         val state = NotesStoreState(notes = listOf(a, b), selectedGroupId = "work")
         assertEquals(listOf(a), state.filteredAndSortedNotes(""))
-        assertTrue(state.filteredAndSortedNotes("", EditExtensionFilter("md")).isEmpty())
+        assertTrue(state.filteredAndSortedNotes(".md").isEmpty())
+        assertEquals(listOf(a), state.filteredAndSortedNotes(".txt"))
         assertEquals(listOf(b), state.copy(selectedGroupId = "").filteredAndSortedNotes(""))
     }
 

@@ -93,20 +93,15 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.termux.x.R
-import com.termux.x.ui.model.EditExtensionFilter
 import com.termux.x.ui.model.EditSearchScope
 import com.termux.x.ui.model.EntrySortOrder
 import com.termux.x.ui.model.FileRules
-import com.termux.x.ui.model.FileTypeFilter
 import com.termux.x.ui.model.FileViewMode
 import com.termux.x.ui.model.NoteGroup
 import com.termux.x.ui.model.NoteItem
@@ -151,12 +146,10 @@ internal fun buildSearchHighlightedName(
 @Composable
 internal fun NotesToolScreen(
     storeState: NotesStoreState,
-    extensionFilter: EditExtensionFilter,
     selectedNoteIds: Set<String>,
     onSelectedNoteIdsChange: (Set<String>) -> Unit,
     onSelectSubTool: (ToolsSubTool) -> Unit,
     onChangeSortOrder: (EntrySortOrder) -> Unit,
-    onChangeExtensionFilter: (EditExtensionFilter) -> Unit,
     onRequestShowImeWindowMode: () -> Unit,
     onSearchContent: suspend (List<NoteItem>, String) -> Set<String>,
     onOpenNote: (NoteItem) -> Unit,
@@ -204,10 +197,9 @@ internal fun NotesToolScreen(
         storeState.selectedGroupId,
         storeState.sortOrder,
         searchQuery,
-        extensionFilter,
         searchScope,
     ) {
-        storeState.filteredAndSortedNotes(searchQuery, extensionFilter, searchScope, contentMatches)
+        storeState.filteredAndSortedNotes(searchQuery, searchScope, contentMatches)
     }
 
     val groupNameMap = remember(storeState.groups) {
@@ -282,11 +274,14 @@ internal fun NotesToolScreen(
 
             }
 
-            Row(Modifier.height(48.dp).dockSurface(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
                 val toggleInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(48.dp).clip(RoundedCornerShape(6.dp))
                         .clickable(
                             interactionSource = toggleInteraction,
                             indication = androidx.compose.material3.ripple(),
@@ -305,26 +300,19 @@ internal fun NotesToolScreen(
                 ) {
                     if (viewMode == FileViewMode.List) {
                         GridToggleIcon(
-                            color = AppColors.OnSurface,
+                            color = AppColors.OnSurface.copy(alpha = 0.88f),
                             modifier = Modifier.size(22.dp),
                         )
                     } else {
                         ListToggleIcon(
-                            color = AppColors.OnSurface,
+                            color = AppColors.OnSurface.copy(alpha = 0.88f),
                             modifier = Modifier.size(22.dp),
                         )
                     }
                 }
-                DockDivider()
                 EntrySortDropdownButton(
                     selectedOrder = storeState.sortOrder,
                     onSelectOrder = onChangeSortOrder,
-                )
-                DockDivider()
-                EditExtensionFilterDropdownButton(
-                    selectedFilter = extensionFilter,
-                    onSelectFilter = onChangeExtensionFilter,
-                    onRequestShowImeWindowMode = onRequestShowImeWindowMode,
                 )
             }
         }
@@ -430,58 +418,15 @@ internal fun NotesToolScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        val emptyText = when {
-                            searchQuery.isNotEmpty() && !extensionFilter.isAll ->
-                                "未找到「${extensionFilter.displayLabel}」文件"
-                            searchQuery.isNotEmpty() ->
-                                "未找到匹配项"
-                            !extensionFilter.isAll ->
-                                "暂无「${extensionFilter.displayLabel}」文件"
-                            else ->
-                                "暂无文件"
-                        }
-                        Text(
-                            text = emptyText,
-                            style = TextStyle(
-                                color = AppColors.OnSurfaceVariant,
-                                fontFamily = AppColors.UiFontFamily,
-                                fontSize = 14.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                        )
-                        if (!extensionFilter.isAll) {
-                            val resetInteraction = remember { MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(AppColors.Primary.copy(alpha = 0.14f))
-                                    .border(
-                                        0.85.dp,
-                                        AppColors.Primary.copy(alpha = 0.55f),
-                                        CircleShape,
-                                    )
-                                    .clickable(resetInteraction, null) {
-                                        onChangeExtensionFilter(EditExtensionFilter.All)
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    text = "显示全部",
-                                    style = TextStyle(
-                                        color = AppColors.Primary,
-                                        fontFamily = AppColors.UiFontFamily,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                    ),
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = if (searchQuery.isNotEmpty()) "未找到匹配项" else "暂无文件",
+                        style = TextStyle(
+                            color = AppColors.OnSurfaceVariant,
+                            fontFamily = AppColors.UiFontFamily,
+                            fontSize = 14.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                    )
                 }
             } else if (viewMode == FileViewMode.List) {
                 LazyGroupedCardList(displayedNotes, key = { it.id }) { note ->
@@ -1697,102 +1642,6 @@ fun MoveNotesGroupSheet(
 
         Spacer(modifier = Modifier.height(14.dp))
         SheetSingleActionButton(label = "取消", isPrimary = false, onClick = requestDismiss)
-    }
-}
-
-@Composable
-private fun EditExtensionFilterDropdownButton(
-    selectedFilter: EditExtensionFilter,
-    onSelectFilter: (EditExtensionFilter) -> Unit,
-    onRequestShowImeWindowMode: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
-    val buttonInteraction = remember { MutableInteractionSource() }
-    val popupOffsetYPx = remember(density) { with(density) { 42.dp.roundToPx() } }
-
-    val isFiltered = !selectedFilter.isAll
-    val iconTint = if (expanded || isFiltered) {
-        AppColors.Primary
-    } else {
-        AppColors.OnSurface
-    }
-
-    Box(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clickable(
-                    interactionSource = buttonInteraction,
-                    indication = androidx.compose.material3.ripple(),
-                    onClick = { expanded = !expanded },
-                )
-                .semantics { contentDescription = "后缀筛选：${selectedFilter.displayLabel}" },
-            contentAlignment = Alignment.Center,
-        ) {
-            FileFilterIcon(
-                color = iconTint,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-
-        if (expanded) {
-            Popup(
-                alignment = Alignment.TopEnd,
-                offset = IntOffset(0, popupOffsetYPx),
-                onDismissRequest = { expanded = false },
-                properties = PopupProperties(focusable = true),
-            ) {
-                var customInput by remember(selectedFilter) { mutableStateOf(selectedFilter.normalizedExt) }
-                fun applyFilter() {
-                    onSelectFilter(EditExtensionFilter.fromRaw(customInput))
-                    expanded = false
-                }
-
-                Column(
-                    modifier = Modifier
-                        .width(248.dp)
-                        .tactileSurface(
-                            shape = UnifiedSheetTokens.CardShape,
-                            elevation = 3.dp,
-                            bottomColor = AppColors.SurfaceContainer,
-                        )
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SheetTitleHeader(title = "自定义后缀")
-                    BasicTextField(
-                        value = customInput,
-                        onValueChange = { next ->
-                            if (next.length <= 16) {
-                                customInput = next.filter { !it.isWhitespace() && it != '/' && it != '\\' }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(UnifiedSheetTokens.InputHeight)
-                            .onFocusChanged { if (it.isFocused) onRequestShowImeWindowMode() }
-                            .background(AppColors.Surface, UnifiedSheetTokens.InputShape)
-                            .border(1.dp, AppColors.Primary, UnifiedSheetTokens.InputShape),
-                        singleLine = true,
-                        textStyle = TextStyle(color = AppColors.OnSurface, fontSize = 15.sp),
-                        cursorBrush = SolidColor(AppColors.Primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { applyFilter() }),
-                        decorationBox = { field ->
-                            Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                                if (customInput.isEmpty()) {
-                                    Text("后缀", color = AppColors.OnSurfaceVariant, fontSize = 14.sp)
-                                }
-                                field()
-                            }
-                        },
-                    )
-                    SheetSingleActionButton(label = "应用", onClick = ::applyFilter)
-                }
-            }
-        }
     }
 }
 

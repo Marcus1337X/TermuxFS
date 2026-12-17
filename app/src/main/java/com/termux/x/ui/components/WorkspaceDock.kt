@@ -158,21 +158,6 @@ internal fun RowScope.SelectionAction(
 }
 
 @Composable
-private fun PickerAction(
-    label: String,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: @Composable (Color, Modifier) -> Unit,
-) {
-    DockItem(
-        label, if (enabled) tint else UnifiedSheetTokens.DisabledText,
-        modifier.fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick), icon,
-    )
-}
-
-@Composable
 internal fun PickerActions(
     canReturnRoot: Boolean,
     canReturnUp: Boolean,
@@ -185,28 +170,23 @@ internal fun PickerActions(
         Modifier.fillMaxWidth().height(NavigationHeight)
             .dockSurface(),
     ) {
-        val button = Modifier.weight(1f)
-        PickerAction("根目录", Palette.OnSurface, onRoot, button, canReturnRoot) { tint, size ->
-            FluentIcon(R.drawable.fluent_folder_arrow_up, tint, size)
-        }
+        val button = Modifier.weight(1f).fillMaxHeight()
+        RootAction(onRoot, button, canReturnRoot)
         DockDivider()
-        PickerAction("上一级", Palette.OnSurface, onUp, button, canReturnUp) { tint, size ->
-            ReturnUpLevelIcon(tint, size)
-        }
+        UpAction(onUp, button, canReturnUp)
         DockDivider()
-        PickerAction("新建", Palette.Primary, onCreate, button, canCreate) { tint, size ->
-            PlusActionIcon(tint, size)
-        }
+        CreateAction(onCreate, button, canCreate)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DockAction(
+private fun DockAction(
     label: String,
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier,
+    enabled: Boolean = true,
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -221,11 +201,13 @@ internal fun DockAction(
             state = rememberTooltipState(),
         ) {
             Box(
-                Modifier.fillMaxSize().clickable(interaction, null, role = Role.Button, onClick = onClick)
+                Modifier.fillMaxSize().clickable(interaction, null, enabled = enabled, role = Role.Button, onClick = onClick)
                     .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.scale(scale)) { icon(tint, Modifier.size(24.dp)) }
+                Box(Modifier.scale(scale)) {
+                    icon(if (enabled) tint else UnifiedSheetTokens.DisabledText, Modifier.size(24.dp))
+                }
             }
         }
     }
@@ -245,9 +227,23 @@ internal fun StorageAction(system: Boolean, onClick: () -> Unit, modifier: Modif
 }
 
 @Composable
-internal fun RootAction(onClick: () -> Unit, modifier: Modifier) {
-    DockAction("根目录", Palette.OnSurface, onClick, modifier) { tint, size ->
-        FluentIcon(R.drawable.fluent_folder_arrow_up, tint, size)
+internal fun RootAction(onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true) {
+    DockAction("根目录", Palette.OnSurface, onClick, modifier, enabled) { tint, size ->
+        ReturnRootIcon(tint, size)
+    }
+}
+
+@Composable
+private fun UpAction(onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true) {
+    DockAction("上一级", Palette.OnSurface, onClick, modifier, enabled) { tint, size ->
+        ReturnUpLevelIcon(tint, size)
+    }
+}
+
+@Composable
+private fun CreateAction(onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true) {
+    DockAction("新建", Palette.Primary, onClick, modifier, enabled) { tint, size ->
+        PlusActionIcon(tint, size)
     }
 }
 
@@ -277,14 +273,10 @@ internal fun WorkspaceDock(
             DockDivider()
         }
         if (onUp != null) {
-            DockAction("上一级", Palette.OnSurface, onUp, button) { tint, size ->
-                ReturnUpLevelIcon(tint, size)
-            }
+            UpAction(onUp, button)
             DockDivider()
         }
-        DockAction("新建", Palette.Primary, onCreate, button) { tint, size ->
-            PlusActionIcon(tint, size)
-        }
+        CreateAction(onCreate, button)
     }, lowerModifier = Modifier.selectableGroup()) {
         ToolsSubTool.entries.forEachIndexed { index, tool ->
             if (index > 0) DockDivider()

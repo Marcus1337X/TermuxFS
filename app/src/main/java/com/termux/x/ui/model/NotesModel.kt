@@ -1,6 +1,5 @@
 package com.termux.x.ui.model
 import androidx.compose.runtime.Immutable
-import java.util.Locale
 
 enum class ToolsSubTool(val title: String) {
     Files("文件"),
@@ -11,37 +10,6 @@ enum class ToolsSubTool(val title: String) {
 enum class EditSearchScope(val label: String) {
     InGroup("组内"),
     Global("全局"),
-}
-
-@Immutable
-data class EditExtensionFilter(
-    val normalizedExt: String = "",
-) {
-    val isAll: Boolean
-        get() = normalizedExt.isEmpty()
-
-    val displayLabel: String
-        get() = if (isAll) "全部" else ".$normalizedExt"
-
-    fun matches(note: NoteItem): Boolean {
-        if (isAll) return true
-        val ext = note.extension
-        return when (normalizedExt) {
-            "md", "markdown" -> ext == "md" || ext == "markdown"
-            "yml", "yaml" -> ext == "yml" || ext == "yaml"
-            "htm", "html" -> ext == "htm" || ext == "html"
-            else -> ext == normalizedExt
-        }
-    }
-
-    companion object {
-        val All = EditExtensionFilter("")
-
-        fun fromRaw(raw: String): EditExtensionFilter {
-            val cleaned = raw.trim().trimStart('.').lowercase(Locale.ROOT)
-            return if (cleaned.isEmpty()) All else EditExtensionFilter(cleaned)
-        }
-    }
 }
 
 @Immutable
@@ -70,12 +38,6 @@ data class NoteItem(
 
     val modifiedTimeText: String
         get() = formatNoteTimestamp(modifiedAtMs)
-
-    val extension: String
-        get() {
-            val dot = name.lastIndexOf('.')
-            return if (dot > 0 && dot < name.lastIndex) name.substring(dot + 1).lowercase(Locale.ROOT) else ""
-        }
 }
 
 @Immutable
@@ -114,7 +76,6 @@ data class NotesStoreState(
 
     fun filteredAndSortedNotes(
         query: String,
-        extensionFilter: EditExtensionFilter = EditExtensionFilter.All,
         searchScope: EditSearchScope = EditSearchScope.InGroup,
         contentMatches: Set<String> = emptySet(),
     ): List<NoteItem> {
@@ -124,15 +85,10 @@ data class NotesStoreState(
         } else {
             notes.filter { it.groupId == selectedGroupId }
         }
-        val byExtension = if (extensionFilter.isAll) {
+        val matched = if (trimmedQuery.isEmpty()) {
             byGroup
         } else {
-            byGroup.filter { extensionFilter.matches(it) }
-        }
-        val matched = if (trimmedQuery.isEmpty()) {
-            byExtension
-        } else {
-            byExtension.filter { note ->
+            byGroup.filter { note ->
                 note.name.contains(trimmedQuery, ignoreCase = true) ||
                     note.id in contentMatches
             }

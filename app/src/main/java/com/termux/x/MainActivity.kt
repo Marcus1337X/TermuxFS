@@ -36,9 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TermuxFSTheme {
-                val bars = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                    .union(WindowInsets.tappableElement.only(WindowInsetsSides.Bottom))
-                Box(Modifier.fillMaxSize().background(AppColors.Surface).windowInsetsPadding(bars).displayCutoutPadding()) {
+                Box(Modifier.fillMaxSize().background(AppColors.Surface).systemBarsPadding().displayCutoutPadding()) {
                     Workspace()
                 }
             }
@@ -127,7 +125,6 @@ private fun Workspace() {
     }
     var group by remember { mutableStateOf(NoteGroup.UNGROUPED_ID) }
     var filter by remember(section) { mutableStateOf(FileTypeFilter.All) }
-    var extension by remember { mutableStateOf(EditExtensionFilter.All) }
     var selected by remember(tab, path) { mutableStateOf(emptySet<String>()) }
     var entries by remember(path, editing) { mutableStateOf(emptyList<FileNode>()) }
     var loading by remember(path) { mutableStateOf(true) }
@@ -245,7 +242,7 @@ private fun Workspace() {
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     if (editing) {
         NotesToolScreen(
-            state, extension, selected, { selected = it }, ::switchTab, ::order, { extension = it }, {},
+            state, selected, { selected = it }, ::switchTab, ::order, {},
             { notes, q -> storage.searchContent(notes, q) { message("$it 个文件无法搜索正文") } },
             { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
@@ -365,12 +362,10 @@ private fun Workspace() {
     }
     if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
     document?.let { file ->
-        Box(Modifier.fillMaxSize().background(AppColors.Surface).navigationBarsPadding()) {
-            CodeEditorOverlay(file.path.joinToString("/"), file.path.last(), file.text, settings,
-                { settings = it; prefs.saveEditor(it) }, {}, {},
-                { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
-                { document = null; revision++ })
-        }
+        CodeEditorOverlay(file.path.joinToString("/"), file.path.last(), file.text, settings,
+            { settings = it; prefs.saveEditor(it) }, {}, {},
+            { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
+            { document = null; revision++ })
     }
 }
 

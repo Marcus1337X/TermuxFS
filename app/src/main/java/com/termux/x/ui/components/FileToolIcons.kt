@@ -1,6 +1,7 @@
 package com.termux.x.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -41,12 +42,12 @@ fun HomeHouseIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun GridToggleIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_grid, color, modifier)
+    Icon(Icons.Outlined.GridView, null, modifier, tint = color)
 }
 
 @Composable
 fun ListToggleIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_text_bullet_list, color, modifier)
+    Icon(Icons.AutoMirrored.Outlined.ViewList, null, modifier, tint = color)
 }
 
 @Composable
@@ -55,8 +56,13 @@ fun ChevronRightSmallIcon(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun ReturnRootIcon(color: Color, modifier: Modifier = Modifier) {
+    Icon(painterResource(R.drawable.return_root), null, modifier, tint = color)
+}
+
+@Composable
 fun ReturnUpLevelIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_arrow_up, color, modifier)
+    Icon(painterResource(R.drawable.return_up_level), null, modifier, tint = color)
 }
 
 @Composable
@@ -121,7 +127,7 @@ fun EditToolIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun NotesSortIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_arrow_sort, color, modifier)
+    Icon(Icons.Outlined.SwapVert, null, modifier, tint = color)
 }
 
 @Composable
@@ -131,7 +137,7 @@ fun NotesSearchIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun FileFilterIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_filter, color, modifier)
+    Icon(Icons.Outlined.Tune, null, modifier, tint = color)
 }
 
 @Composable
