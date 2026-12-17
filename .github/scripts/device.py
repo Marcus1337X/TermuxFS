@@ -44,7 +44,7 @@ def find(*labels, tap=False, hold=False):
     raise AssertionError(labels)
 
 
-def check_dock(left=None, middle=None, *, collapsed=False):
+def check_dock(left=None, middle=None):
     keys = (left, middle, "新建", "文件", "项目", "编辑")
     positions = {}
     nodes = list(ET.parse(out / "view.xml").iter("node"))
@@ -56,9 +56,6 @@ def check_dock(left=None, middle=None, *, collapsed=False):
                 assert not node.get("text"), name
             x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
             positions[name] = max(positions.get(name, (0, 0)), ((y + bottom) // 2, (x + right) // 2))
-    if collapsed:
-        assert "新建" not in positions, positions
-        return positions["项目"]
     actions = [key for key in keys[:3] if key]
     for index, key in enumerate(actions):
         y, x = positions[key]
@@ -69,15 +66,6 @@ def check_dock(left=None, middle=None, *, collapsed=False):
     assert abs(centers[0] + centers[2] - width) < 8, centers
     assert abs(centers[2] - centers[0] - 2 * width / 3) < 8, centers
     return positions["项目"]
-
-
-def swipe_drawer(label, delta, dx=0, duration=250):
-    find(label)
-    handle = next(node for node in ET.parse(out / "view.xml").iter("node")
-                  if node.get("content-desc") == label)
-    left, top, right, bottom = map(int, re.findall(r"\d+", handle.get("bounds")))
-    x, y = (left + right) // 2, (top + bottom) // 2
-    shell("input", "swipe", str(x), str(y), str(x + dx), str(y + delta), str(duration))
 
 
 def click(*labels):
@@ -106,32 +94,9 @@ try:
     find("work")
     labels = {node.get("text") for node in ET.parse(out / "view.xml").iter("node")}
     assert labels.isdisjoint({"storage", "editor-storage", "project-storage"})
-    nav_position = check_dock(collapsed=True)
-    snapshot("files")
-    swipe_drawer("展开抽屉", -28)
-    swipe_drawer("展开抽屉", -120, dx=160)
-    swipe_drawer("展开抽屉", 120)
-    swipe_drawer("展开抽屉", 0, duration=850)
-    swipe_drawer("展开抽屉", -180)
-    find("收起抽屉")
-    assert check_dock("切换至系统存储") == nav_position
-    snapshot("drawer-open")
-    swipe_drawer("收起抽屉", 28)
-    swipe_drawer("收起抽屉", 120, dx=160)
-    swipe_drawer("收起抽屉", -120)
-    swipe_drawer("收起抽屉", 180)
-    find("展开抽屉")
-    assert check_dock(collapsed=True) == nav_position
-    y, x = nav_position
-    shell("input", "swipe", str(x), str(y), str(x), str(y - 50), "180")
-    find("收起抽屉")
-    assert check_dock("切换至系统存储") == nav_position
-    swipe_drawer("新建", 50)
-    find("展开抽屉")
-    assert check_dock(collapsed=True) == nav_position
-    click("展开抽屉")
     find("新建")
-    assert check_dock("切换至系统存储") == nav_position
+    nav_position = check_dock("切换至系统存储")
+    snapshot("files")
     click("网格视图")
     find("列表视图")
     snapshot("grid")

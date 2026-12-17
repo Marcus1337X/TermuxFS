@@ -175,7 +175,7 @@ fun FileRenameDialog(
         onDismiss = onDismiss,
         onBeforeDismiss = ::hideIme,
     ) { requestDismiss ->
-        SheetTitleHeader(title = "重命名")
+        SheetTitleHeader(title = "命名")
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -250,7 +250,7 @@ fun FileRenameDialog(
         Spacer(modifier = Modifier.height(18.dp))
 
         SheetDualActionButtons(
-            confirmLabel = "重命名",
+            confirmLabel = "命名",
             confirmEnabled = canConfirm,
             onCancel = requestDismiss,
             onConfirm = { submit() },
@@ -692,6 +692,7 @@ fun TargetDirectoryPickerSheet(
     openSystemStorage: (onGranted: () -> Unit) -> Unit,
     sourceParentSegments: List<String>,
     sourceNodes: List<FileNode>,
+    listHeightPx: Int,
     onCreateFolderAt: suspend (targetSegments: List<String>, folderName: String) -> Unit,
     onConfirmTarget: (targetSegments: List<String>) -> Unit,
     onRequestShowImeWindowMode: () -> Unit,
@@ -717,12 +718,12 @@ fun TargetDirectoryPickerSheet(
 
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val unifiedHeight = rememberUnifiedSheetHeight()
+    val pickerHeight = with(density) { listHeightPx.toDp().coerceAtLeast(336.dp) }
     val dismissThresholdPx = with(density) { 88.dp.toPx() }
     var sheetHeightPx by remember {
-        mutableIntStateOf(with(density) { unifiedHeight.toPx().toInt() })
+        mutableIntStateOf(with(density) { pickerHeight.toPx().toInt() })
     }
-    val offsetY = remember { Animatable(with(density) { unifiedHeight.toPx() }) }
+    val offsetY = remember { Animatable(with(density) { pickerHeight.toPx() }) }
     var isClosing by remember { mutableStateOf(false) }
 
     LaunchedEffect(folderMessageVersion) {
@@ -883,7 +884,7 @@ fun TargetDirectoryPickerSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(unifiedHeight)
+                .height(pickerHeight)
                 .onSizeChanged { if (it.height > 0) sheetHeightPx = it.height }
                 .graphicsLayer { translationY = offsetY.value }
                 .tactileSurface(
@@ -1198,7 +1199,7 @@ private fun PickerNewFolderDialog(
         handleBack = false,
         onBeforeDismiss = ::hideIme,
     ) { requestDismiss ->
-        SheetTitleHeader(title = if (isProjectRoot) "新建项目" else "新建目录")
+        SheetTitleHeader(title = "新建")
 
         Spacer(modifier = Modifier.height(14.dp))
 

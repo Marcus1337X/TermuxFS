@@ -128,7 +128,7 @@ internal fun FileToolScreen(
     onRequestCreateEntry: (isProjectRootOnly: Boolean) -> Unit,
     onFileOperation: (operation: FileOperation, parentHomeSegments: List<String>, selectedNodes: List<FileNode>) -> Unit,
     statusBarTopPadding: Dp,
-    drawer: WorkspaceDrawer,
+    listModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     var viewMode by remember { mutableStateOf(FileViewMode.List) }
@@ -434,7 +434,7 @@ internal fun FileToolScreen(
 
         val blankAreaInteraction = remember { MutableInteractionSource() }
         Box(
-            modifier = Modifier
+            modifier = listModifier
                 .weight(1f)
                 .fillMaxWidth()
                 .explorerPane()
@@ -517,7 +517,6 @@ internal fun FileToolScreen(
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
-                    bottomPadding = if (isSelectionMode) 14.dp else drawer.listPadding,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
                     onProperties = { node ->
@@ -539,7 +538,6 @@ internal fun FileToolScreen(
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
-                    bottomPadding = if (isSelectionMode) 14.dp else drawer.listPadding,
                     highlightQuery = searchQuery,
                     parentPathById = parentPathById,
                     onProperties = { node ->
@@ -557,26 +555,24 @@ internal fun FileToolScreen(
                     },
                 )
             }
-            if (!isSelectionMode) {
-                WorkspaceDock(
-                    active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
-                    onSelect = onSelectSubTool,
-                    onCreate = { onRequestCreateEntry(isProjectRoot) },
-                    drawer = drawer,
-                    onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
-                ) { button ->
-                    if (sectionPath.isNotEmpty()) {
-                        RootAction(::navigateToRoot, button)
-                    } else when (section) {
-                        FileToolSection.Directory -> StorageAction(false, onStorageSwitch, button)
-                        FileToolSection.SystemStorage -> StorageAction(true, onStorageSwitch, button)
-                        FileToolSection.Project -> Unit
-                    }
-                }
-            }
         }
 
-        if (isSelectionMode) {
+        if (!isSelectionMode) {
+            WorkspaceDock(
+                active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
+                onSelect = onSelectSubTool,
+                onCreate = { onRequestCreateEntry(isProjectRoot) },
+                onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
+            ) { button ->
+                if (sectionPath.isNotEmpty()) {
+                    RootAction(::navigateToRoot, button)
+                } else when (section) {
+                    FileToolSection.Directory -> StorageAction(false, onStorageSwitch, button)
+                    FileToolSection.SystemStorage -> StorageAction(true, onStorageSwitch, button)
+                    FileToolSection.Project -> Unit
+                }
+            }
+        } else {
             FileSelectionBottomPanel(
                 selectedCount = selectedNodes.size,
                 availability = availability,
@@ -1083,7 +1079,6 @@ private fun FileListContent(
     entries: List<FileNode>,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
-    bottomPadding: Dp,
     highlightQuery: String = "",
     parentPathById: Map<String, String> = emptyMap(),
     onProperties: (FileNode) -> Unit,
@@ -1091,7 +1086,7 @@ private fun FileListContent(
     onItemLongClick: (FileNode) -> Unit,
 ) {
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-        LazyGroupedCardList(entries, key = { it.id }, bottomPadding = bottomPadding) { node ->
+        LazyGroupedCardList(entries, key = { it.id }) { node ->
             val isSelected = node.id in selectedIds
             val interactionSource = remember { MutableInteractionSource() }
 
@@ -1205,7 +1200,6 @@ private fun FileGridContent(
     entries: List<FileNode>,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
-    bottomPadding: Dp,
     highlightQuery: String = "",
     parentPathById: Map<String, String> = emptyMap(),
     onProperties: (FileNode) -> Unit,
@@ -1218,7 +1212,7 @@ private fun FileGridContent(
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(count = (entries.size + 1) / 2, key = { row -> entries[row * 2].id }) { row ->
@@ -1470,7 +1464,7 @@ fun CreateFileEntryModal(
         onDismiss = onCancel,
         onBeforeDismiss = ::hideIme,
     ) { requestDismiss ->
-        SheetTitleHeader(title = if (isProjectRootOnly) "新建项目" else "新建")
+        SheetTitleHeader(title = "新建")
 
         if (!isProjectRootOnly) {
             Spacer(modifier = Modifier.height(12.dp))

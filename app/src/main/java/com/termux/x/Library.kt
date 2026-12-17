@@ -46,7 +46,7 @@ class Library(private val prefs: SharedPreferences) {
 
     fun assign(files: List<String>, group: String) {
         files.forEach {
-            if (group == NoteGroup.ALL_ID || group.isEmpty()) membership.remove(it)
+            if (group == NoteGroup.UNGROUPED_ID) membership.remove(it)
             else membership.put(it, group)
         }
         commit()

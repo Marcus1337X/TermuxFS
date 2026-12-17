@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -104,7 +105,7 @@ private fun Workspace() {
         sort = value
         prefs.edit().putString("sort-$tab-$section", value.name).apply()
     }
-    var group by remember { mutableStateOf(NoteGroup.ALL_ID) }
+    var group by remember { mutableStateOf(NoteGroup.UNGROUPED_ID) }
     var filter by remember(section) { mutableStateOf(FileTypeFilter.All) }
     var extension by remember { mutableStateOf(EditExtensionFilter.All) }
     var selected by remember(tab, path) { mutableStateOf(emptySet<String>()) }
@@ -207,7 +208,8 @@ private fun Workspace() {
         return
     }
 
-    val drawer = remember { WorkspaceDrawer() }
+    var listHeightPx by remember { mutableIntStateOf(0) }
+    val listModifier = Modifier.onSizeChanged { listHeightPx = it.height }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     if (editing) {
         NotesToolScreen(
@@ -216,7 +218,7 @@ private fun Workspace() {
             { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
             { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp,
-            drawer = drawer,
+            listModifier = listModifier,
             onProperties = { noteAction(Panel.Properties, listOf(it)) },
         )
         if (failure != null) Text(failure!!, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
@@ -228,7 +230,7 @@ private fun Workspace() {
             {}, ::order, { filter = it }, { selected = it }, ::switchTab,
             { parent, node -> open(parent + node.name) }, { panel = Panel.New },
             { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp,
-            drawer = drawer,
+            listModifier = listModifier,
         )
     }
 
@@ -252,7 +254,7 @@ private fun Workspace() {
             { id, name -> library.nameGroup(name, id); revision++ },
             { id, _ ->
                 library.removeGroup(id)
-                if (group == id) group = NoteGroup.ALL_ID
+                if (group == id) group = NoteGroup.UNGROUPED_ID
                 revision++
             }, {}, {}, dismiss
         )
@@ -272,7 +274,7 @@ private fun Workspace() {
             runIo {
                 for (item in targets) {
                     storage.delete(source + item.name)
-                    if (source == notesRoot) library.assign(listOf(item.name), "")
+                    if (source == notesRoot) library.assign(listOf(item.name), NoteGroup.UNGROUPED_ID)
                 }
             }
         }
@@ -301,6 +303,7 @@ private fun Workspace() {
             TargetDirectoryPickerSheet(
                 purpose, if (archive) archiveOutput else null, revision,
                 { withContext(Dispatchers.IO) { storage.list(it) } }, section, editing, systemRoot, ::system, source, targets,
+                listHeightPx = listHeightPx,
                 onCreateFolderAt = { parent, name -> withContext(Dispatchers.IO) { storage.create(parent + name, true) } },
                 onConfirmTarget = { dest ->
                     if (archive) {
@@ -311,7 +314,7 @@ private fun Workspace() {
                     runIo({ message(if (move) "已移动" else "已复制") }) {
                         for (item in targets) {
                             storage.transfer(source + item.name, dest, move)
-                            if (move && source == notesRoot) library.assign(listOf(item.name), "")
+                            if (move && source == notesRoot) library.assign(listOf(item.name), NoteGroup.UNGROUPED_ID)
                         }
                     }
                 },

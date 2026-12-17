@@ -35,6 +35,17 @@ class WorkspaceTest {
         }
     }
 
+    @Test fun ungroupedIsDefaultAndGlobalSearchIncludesCustomGroups() {
+        val work = NoteGroup("work", "工作")
+        val personal = NoteItem("a", "a.txt")
+        val grouped = NoteItem("b", "b.md", work.id)
+        val state = NotesStoreState(groups = listOf(work), notes = listOf(personal, grouped))
+        assertEquals(listOf("未分组", "工作"), state.visibleGroups().map { it.name })
+        assertEquals("未分组", state.currentGroupName())
+        assertEquals(listOf(personal), state.filteredAndSortedNotes(""))
+        assertEquals(listOf(grouped), state.filteredAndSortedNotes("b.md", searchScope = EditSearchScope.Global))
+    }
+
     @Test fun groupFilterAndExtensionCanBeCombined() {
         val a = NoteItem("a", "a.txt", "work")
         val b = NoteItem("b", "b.md")

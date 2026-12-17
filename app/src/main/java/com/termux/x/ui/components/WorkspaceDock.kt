@@ -3,11 +3,8 @@ package com.termux.x.ui.components
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -28,21 +25,11 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,78 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.x.ui.model.ToolsSubTool
 import com.termux.x.ui.theme.AppColors as Palette
-import kotlin.math.abs
 
-private val DrawerHandleHeight = 16.dp
-private val DrawerBodyHeight = 48.dp
-private val NavigationHeight = 56.dp
-
-internal class WorkspaceDrawer {
-    var expanded by mutableStateOf(false)
-    val listPadding get() = NavigationHeight + DrawerHandleHeight +
-        (if (expanded) DrawerBodyHeight else 0.dp)
-}
-
-private fun Modifier.drawerGestures(drawer: WorkspaceDrawer, settled: Boolean) = pointerInput(drawer, settled) {
-    val slop = viewConfiguration.touchSlop
-    val threshold = maxOf(12.dp.toPx(), slop * 1.25f)
-    val handleBottom = DrawerHandleHeight.toPx()
-    awaitEachGesture {
-        val down = awaitFirstDown(pass = PointerEventPass.Initial)
-        val onHandle = down.position.y < handleBottom
-        if (onHandle) down.consume()
-        if (!settled) return@awaitEachGesture
-        val opening = !drawer.expanded
-        var moved = false
-        var furthest = 0f
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            val change = event.changes.singleOrNull()
-            if (change == null || change.id != down.id || change.isConsumed) {
-                event.changes.forEach { it.consume() }
-                return@awaitEachGesture
-            }
-            val delta = change.position - down.position
-            val travel = if (opening) -delta.y else delta.y
-            if (delta.getDistance() > slop) moved = true
-            if (onHandle || moved) change.consume()
-            if (moved) {
-                furthest = maxOf(furthest, travel)
-                if (furthest - travel > slop || travel < abs(delta.x) * 1.2f) return@awaitEachGesture
-            }
-            if (!change.pressed) {
-                val tap = onHandle && !moved &&
-                    change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
-                if (tap || travel >= threshold) drawer.expanded = opening
-                return@awaitEachGesture
-            }
-        }
-    }
-}
-
-@Composable
-private fun DrawerHandle(drawer: WorkspaceDrawer, progress: Float, settled: Boolean) {
-    val ink = Palette.OnSurfaceVariant
-    Box(
-        Modifier.fillMaxWidth().height(DrawerHandleHeight)
-            .clickable(enabled = settled, role = Role.Button) { drawer.expanded = !drawer.expanded }
-            .semantics {
-                contentDescription = if (drawer.expanded) "收起抽屉" else "展开抽屉"
-                stateDescription = if (drawer.expanded) "已展开" else "已收起"
-            }
-            .background(Palette.Surface, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Canvas(Modifier.size(32.dp, DrawerHandleHeight).rotate(180f * progress)) {
-            val arrow = Path().apply {
-                moveTo(6.dp.toPx(), 5.dp.toPx())
-                lineTo(center.x, 11.dp.toPx())
-                lineTo(26.dp.toPx(), 5.dp.toPx())
-            }
-            drawPath(arrow, ink, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
-}
+private val HintHeight = 16.dp
+private val QuickActionHeight = 44.dp
+private val NavigationHeight = 60.dp
 
 @Composable
 internal fun RowScope.DockDivider() {
@@ -156,7 +75,7 @@ private fun DockItem(
 
 @Composable
 internal fun DockHint(message: String, color: Color = Palette.OnSurfaceVariant) {
-    Box(Modifier.fillMaxWidth().height(DrawerHandleHeight), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(HintHeight), contentAlignment = Alignment.Center) {
         Text(
             message,
             color = color,
@@ -178,7 +97,7 @@ internal fun SelectionPanel(
     Column(Modifier.fillMaxWidth().background(Palette.Surface)) {
         DockHint("已选 $selectedCount 项")
         Row(
-            Modifier.fillMaxWidth().height(DrawerBodyHeight),
+            Modifier.fillMaxWidth().height(QuickActionHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SelectionControl("全选", Palette.Primary, onSelectAll) { tint, size ->
@@ -339,42 +258,15 @@ internal fun GroupAction(name: String, onClick: () -> Unit, modifier: Modifier) 
 }
 
 @Composable
-internal fun BoxScope.WorkspaceDock(
+internal fun WorkspaceDock(
     active: ToolsSubTool,
     onSelect: (ToolsSubTool) -> Unit,
     onCreate: () -> Unit,
-    drawer: WorkspaceDrawer,
     onUp: (() -> Unit)? = null,
     left: @Composable (Modifier) -> Unit,
 ) {
-    val progress by animateFloatAsState(
-        targetValue = if (drawer.expanded) 1f else 0f,
-        animationSpec = tween(180),
-        label = "抽屉",
-    )
-    val settled = if (drawer.expanded) progress == 1f else progress == 0f
-    Column(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .height(NavigationHeight + DrawerHandleHeight + DrawerBodyHeight * progress)
-            .drawerGestures(drawer, settled),
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        DrawerHandle(drawer, progress, settled)
-        if (progress > 0f) {
-            Box(
-                Modifier.weight(1f, fill = false).fillMaxWidth()
-                    .height(DrawerBodyHeight * progress).clipToBounds()
-                    .pointerInput(drawer) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(pass = PointerEventPass.Initial)
-                            if (!drawer.expanded || progress < 1f) down.consume()
-                        }
-                    }
-                    .background(Palette.Surface),
-            ) {
-                QuickActions(onCreate, onUp, left.takeUnless { active == ToolsSubTool.Projects && onUp == null })
-            }
-        }
+    Column(Modifier.fillMaxWidth().background(Palette.Surface)) {
+        QuickActions(onCreate, onUp, left.takeUnless { active == ToolsSubTool.Projects && onUp == null })
         NavigationCapsule(active, onSelect)
     }
 }
@@ -386,8 +278,7 @@ private fun QuickActions(
     left: (@Composable (Modifier) -> Unit)?,
 ) {
     Row(
-        Modifier.fillMaxWidth().requiredHeight(DrawerBodyHeight)
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        Modifier.fillMaxWidth().height(QuickActionHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val button = Modifier.weight(1f).fillMaxHeight()

@@ -166,7 +166,7 @@ internal fun NotesToolScreen(
     onRequestExportNotes: (List<NoteItem>) -> Unit,
     onRequestDeleteNotes: (List<NoteItem>) -> Unit,
     statusBarTopPadding: Dp,
-    drawer: WorkspaceDrawer,
+    listModifier: Modifier,
     modifier: Modifier = Modifier,
     onProperties: (NoteItem) -> Unit = {},
 ) {
@@ -210,7 +210,7 @@ internal fun NotesToolScreen(
     }
 
     val groupNameMap = remember(storeState.groups) {
-        storeState.groups.associate { it.id to it.name }
+        storeState.visibleGroups().associate { it.id to it.name }
     }
 
     val selectedNotes = remember(displayedNotes, selectedNoteIds) {
@@ -406,10 +406,9 @@ internal fun NotesToolScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        val listBottomPadding = if (isSelectionMode) 14.dp else drawer.listPadding
         val blankInteraction = remember { MutableInteractionSource() }
         Box(
-            modifier = Modifier
+            modifier = listModifier
                 .weight(1f)
                 .fillMaxWidth()
                 .explorerPane()
@@ -485,11 +484,11 @@ internal fun NotesToolScreen(
                     }
                 }
             } else if (viewMode == FileViewMode.List) {
-                LazyGroupedCardList(displayedNotes, key = { it.id }, bottomPadding = listBottomPadding) { note ->
+                LazyGroupedCardList(displayedNotes, key = { it.id }) { note ->
                     val isSelected = note.id in selectedNoteIds
                     val trimmedQuery = searchQuery.trim()
                     val isGlobalSearching = trimmedQuery.isNotEmpty() && searchScope == EditSearchScope.Global
-                    val groupBadge = if (storeState.selectedGroupId == NoteGroup.ALL_ID || isGlobalSearching) {
+                    val groupBadge = if (isGlobalSearching) {
                         groupNameMap[note.groupId]
                     } else {
                         null
@@ -653,7 +652,7 @@ internal fun NotesToolScreen(
                 val cellShape = remember { RoundedCornerShape(8.dp) }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = listBottomPadding),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(
@@ -777,14 +776,13 @@ internal fun NotesToolScreen(
                     }
                 }
             }
-            if (!isSelectionMode) {
-                WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote, drawer) { button ->
-                    GroupAction(storeState.currentGroupName(), onRequestOpenGroups, button)
-                }
-            }
         }
 
-        if (isSelectionMode) {
+        if (!isSelectionMode) {
+            WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote) { button ->
+                GroupAction(storeState.currentGroupName(), onRequestOpenGroups, button)
+            }
+        } else {
             NotesSelectionBottomPanel(
                 selectedCount = selectedNotes.size,
                 canRename = selectedNotes.size == 1,
@@ -1060,7 +1058,7 @@ fun NotesGroupManagerSheet(
 
         if (showCreateGroupDialog) {
             NoteGroupNameSheet(
-                title = "新建分组",
+                title = "新建",
                 initialName = "",
                 existingNames = existingGroupNames,
                 confirmLabel = "创建",
@@ -1081,10 +1079,10 @@ fun NotesGroupManagerSheet(
         val targetRenameGroup = renamingGroup
         if (targetRenameGroup != null) {
             NoteGroupNameSheet(
-                title = "重命名",
+                title = "命名",
                 initialName = targetRenameGroup.name,
                 existingNames = existingGroupNames - targetRenameGroup.name,
-                confirmLabel = "重命名",
+                confirmLabel = "命名",
                 onRequestShowImeWindowMode = onRequestShowImeWindowMode,
                 onDismiss = {
                     renamingGroup = null
@@ -1094,7 +1092,7 @@ fun NotesGroupManagerSheet(
                     onRenameGroup(targetRenameGroup.id, newName)
                     renamingGroup = null
                     onLockImeHidden()
-                    showToast("已重命名")
+                    showToast("已命名")
                 },
             )
         }
@@ -1113,7 +1111,7 @@ fun NotesGroupManagerSheet(
                     }
                     append("」？文件将移至「")
                     withStyle(boldEmphasis) {
-                        append("未分组")
+                        append(NoteGroup.Ungrouped.name)
                     }
                     append("」。")
                 }
@@ -1251,7 +1249,7 @@ private fun SwipeableGroupCapsuleRow(
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "重命名",
+                        text = "命名",
                         style = TextStyle(
                             color = AppColors.Primary,
                             fontFamily = FontFamily.SansSerif,
@@ -1384,7 +1382,7 @@ private fun NoteGroupNameSheet(
                 val baseErr = FileRules.validateSingleEntryName(trimmed)
                 when {
                     baseErr != null -> baseErr
-                    trimmed == "未分组" || trimmed == NoteGroup.AllGroup.name || trimmed in existingNames -> "名称已存在"
+                    trimmed == NoteGroup.Ungrouped.name || trimmed in existingNames -> "名称已存在"
                     else -> null
                 }
             }
@@ -1504,11 +1502,12 @@ fun CreateNoteSheet(
     onConfirm: (fileName: String) -> Unit,
 ) {
     var nameText by remember { mutableStateOf("") }
-    val suggested = remember { java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt" }
-    val trimmed = nameText.trim().ifEmpty { suggested }
+    val trimmed = nameText.trim()
     val fileName = if (FileRules.hasValidFileExtension(trimmed)) trimmed else "$trimmed.txt"
-    val errorMsg = FileRules.validateSingleEntryName(trimmed) ?: if (fileName in existingNames) "名称已存在" else null
-    val canConfirm = errorMsg == null
+    val errorMsg = if (trimmed.isEmpty()) null else {
+        FileRules.validateSingleEntryName(trimmed) ?: if (fileName in existingNames) "名称已存在" else null
+    }
+    val canConfirm = trimmed.isNotEmpty() && errorMsg == null
 
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1538,7 +1537,7 @@ fun CreateNoteSheet(
         onDismiss = onDismiss,
         onBeforeDismiss = ::hideIme,
     ) { requestDismiss ->
-        SheetTitleHeader(title = "新建文件")
+        SheetTitleHeader(title = "新建")
         Spacer(modifier = Modifier.height(14.dp))
         Box(
             modifier = Modifier
@@ -1556,7 +1555,7 @@ fun CreateNoteSheet(
         ) {
             if (nameText.isEmpty()) {
                 Text(
-                    text = suggested,
+                    text = "文件名",
                     style = TextStyle(
                         color = AppColors.OnSurfaceVariant,
                         fontFamily = FontFamily.SansSerif,
@@ -1636,7 +1635,7 @@ fun MoveNotesGroupSheet(
             FileFolderIcon(AppColors.Primary, Modifier.size(22.dp))
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "未分组",
+                text = NoteGroup.Ungrouped.name,
                 modifier = Modifier.weight(1f),
                 style = TextStyle(
                     color = AppColors.OnSurface,
@@ -1706,12 +1705,7 @@ private fun EditExtensionFilterDropdownButton(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var customInput by remember { mutableStateOf("") }
     val density = LocalDensity.current
-    val menuShape = remember { RoundedCornerShape(8.dp) }
-    val itemShape = remember { RoundedCornerShape(5.dp) }
-    val chipShape = remember { RoundedCornerShape(8.dp) }
-    val inputShape = remember { RoundedCornerShape(5.dp) }
     val buttonInteraction = remember { MutableInteractionSource() }
     val popupOffsetYPx = remember(density) { with(density) { 42.dp.roundToPx() } }
 
@@ -1720,24 +1714,6 @@ private fun EditExtensionFilterDropdownButton(
         AppColors.Primary
     } else {
         AppColors.OnSurface.copy(alpha = 0.88f)
-    }
-
-    LaunchedEffect(expanded, selectedFilter) {
-        if (expanded) {
-            customInput = if (!selectedFilter.isAll && selectedFilter.normalizedExt !in EditExtensionFilter.PRESET_EXTENSIONS) {
-                selectedFilter.normalizedExt
-            } else {
-                ""
-            }
-        }
-    }
-
-    fun applyCustomFilter() {
-        val parsed = EditExtensionFilter.fromRaw(customInput)
-        if (!parsed.isAll) {
-            onSelectFilter(parsed)
-            expanded = false
-        }
     }
 
     Box(modifier = modifier) {
@@ -1765,294 +1741,52 @@ private fun EditExtensionFilterDropdownButton(
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true),
             ) {
-                val presetRows = remember { EditExtensionFilter.PRESET_EXTENSIONS.chunked(2) }
-                val allRowInteraction = remember { MutableInteractionSource() }
-                val customParsed = EditExtensionFilter.fromRaw(customInput)
-                val canApplyCustom = !customParsed.isAll
+                var customInput by remember(selectedFilter) { mutableStateOf(selectedFilter.normalizedExt) }
+                fun applyFilter() {
+                    onSelectFilter(EditExtensionFilter.fromRaw(customInput))
+                    expanded = false
+                }
 
                 Column(
                     modifier = Modifier
-                        .width(224.dp)
+                        .width(248.dp)
                         .tactileSurface(
-                            shape = menuShape,
+                            shape = UnifiedSheetTokens.CardShape,
                             elevation = 3.dp,
                             bottomColor = AppColors.SurfaceContainer,
                         )
-                        .padding(vertical = 8.dp),
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp)
-                            .height(36.dp)
-                            .clip(itemShape)
-                            .background(
-                                if (selectedFilter.isAll) {
-                                    AppColors.Primary.copy(alpha = 0.14f)
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            .clickable(allRowInteraction, null) {
-                                onSelectFilter(EditExtensionFilter.All)
-                                expanded = false
+                    SheetTitleHeader(title = "自定义后缀")
+                    BasicTextField(
+                        value = customInput,
+                        onValueChange = { next ->
+                            if (next.length <= 16) {
+                                customInput = next.filter { !it.isWhitespace() && it != '/' && it != '\\' }
                             }
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        ) {
-                            FileTypeFilterOptionIcon(
-                                filter = FileTypeFilter.All,
-                                color = if (selectedFilter.isAll) {
-                                    AppColors.Primary
-                                } else {
-                                    AppColors.Primary.copy(alpha = 0.86f)
-                                },
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Text(
-                                text = "全部后缀",
-                                style = TextStyle(
-                                    color = if (selectedFilter.isAll) {
-                                        AppColors.Primary
-                                    } else {
-                                        AppColors.OnSurface
-                                    },
-                                    fontFamily = AppColors.UiFontFamily,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (selectedFilter.isAll) FontWeight.SemiBold else FontWeight.Normal,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                ),
-                                maxLines = 1,
-                            )
-                        }
-                        if (selectedFilter.isAll) {
-                            Canvas(modifier = Modifier.size(14.dp)) {
-                                val checkPath = Path().apply {
-                                    moveTo(size.width * 0.16f, size.height * 0.52f)
-                                    lineTo(size.width * 0.42f, size.height * 0.78f)
-                                    lineTo(size.width * 0.84f, size.height * 0.26f)
-                                }
-                                drawPath(
-                                    path = checkPath,
-                                    color = AppColors.Primary,
-                                    style = Stroke(
-                                        width = 1.9.dp.toPx(),
-                                        cap = StrokeCap.Round,
-                                        join = StrokeJoin.Round,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-
-                    Box(
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .height(0.6.dp)
-                            .background(AppColors.OutlineVariant),
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        for (rowExts in presetRows) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                for (ext in rowExts) {
-                                    val isSelected = selectedFilter.normalizedExt == ext
-                                    val chipInteraction = remember { MutableInteractionSource() }
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(31.dp)
-                                            .clip(chipShape)
-                                            .background(
-                                                if (isSelected) {
-                                                    AppColors.Primary.copy(alpha = 0.16f)
-                                                } else {
-                                                    AppColors.Surface.copy(alpha = 0.65f)
-                                                },
-                                            )
-                                            .border(
-                                                width = 0.85.dp,
-                                                color = if (isSelected) {
-                                                    AppColors.Primary.copy(alpha = 0.72f)
-                                                } else {
-                                                    AppColors.OutlineVariant.copy(alpha = 0.6f)
-                                                },
-                                                shape = chipShape,
-                                            )
-                                            .clickable(chipInteraction, null) {
-                                                onSelectFilter(EditExtensionFilter(ext))
-                                                expanded = false
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = ".$ext",
-                                            style = TextStyle(
-                                                color = if (isSelected) {
-                                                    AppColors.Primary
-                                                } else {
-                                                    AppColors.OnSurface
-                                                },
-                                                fontFamily = FontFamily.SansSerif,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                            ),
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                                if (rowExts.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                            .height(0.6.dp)
-                            .background(AppColors.OutlineVariant),
-                    )
-
-                    Text(
-                        text = "自定义后缀",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                        style = TextStyle(
-                            color = AppColors.OnSurfaceVariant,
-                            fontFamily = AppColors.UiFontFamily,
-                            fontSize = 12.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .clip(inputShape)
-                                .background(AppColors.Surface)
-                                .border(0.85.dp, AppColors.Primary, inputShape)
-                                .padding(horizontal = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = ".",
-                                style = TextStyle(
-                                    color = AppColors.OnSurfaceVariant,
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                ),
-                            )
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
+                            .height(UnifiedSheetTokens.InputHeight)
+                            .onFocusChanged { if (it.isFocused) onRequestShowImeWindowMode() }
+                            .background(AppColors.Surface, UnifiedSheetTokens.InputShape)
+                            .border(1.dp, AppColors.Primary, UnifiedSheetTokens.InputShape),
+                        singleLine = true,
+                        textStyle = TextStyle(color = AppColors.OnSurface, fontSize = 15.sp),
+                        cursorBrush = SolidColor(AppColors.Primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { applyFilter() }),
+                        decorationBox = { field ->
+                            Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                                 if (customInput.isEmpty()) {
-                                    Text(
-                                        text = "如 log",
-                                        style = TextStyle(
-                                            color = AppColors.OnSurfaceVariant,
-                                            fontFamily = FontFamily.SansSerif,
-                                            fontSize = 12.sp,
-                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        ),
-                                        maxLines = 1,
-                                    )
+                                    Text("后缀", color = AppColors.OnSurfaceVariant, fontSize = 14.sp)
                                 }
-                                BasicTextField(
-                                    value = customInput,
-                                    onValueChange = { next ->
-                                        if (next.length <= 16) {
-                                            customInput = next.filter { ch -> !ch.isWhitespace() && ch != '/' && ch != '\\' }
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .onFocusChanged { if (it.isFocused) onRequestShowImeWindowMode() },
-                                    singleLine = true,
-                                    textStyle = TextStyle(
-                                        color = AppColors.OnSurface,
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontSize = 12.5.sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                    ),
-                                    cursorBrush = SolidColor(AppColors.Primary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = { applyCustomFilter() }),
-                                )
+                                field()
                             }
-                        }
-
-                        val applyInteraction = remember { MutableInteractionSource() }
-                        Box(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clip(inputShape)
-                                .background(
-                                    if (canApplyCustom) {
-                                        AppColors.Primary.copy(alpha = 0.18f)
-                                    } else {
-                                        UnifiedSheetTokens.DisabledBg
-                                    },
-                                )
-                                .border(
-                                    width = 0.85.dp,
-                                    color = if (canApplyCustom) {
-                                        AppColors.Primary.copy(alpha = 0.72f)
-                                    } else {
-                                        AppColors.OutlineVariant.copy(alpha = 0.45f)
-                                    },
-                                    shape = inputShape,
-                                )
-                                .clickable(applyInteraction, null, enabled = canApplyCustom) {
-                                    applyCustomFilter()
-                                }
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "应用",
-                                style = TextStyle(
-                                    color = if (canApplyCustom) {
-                                        AppColors.Primary
-                                    } else {
-                                        UnifiedSheetTokens.DisabledText
-                                    },
-                                    fontFamily = AppColors.UiFontFamily,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                ),
-                            )
-                        }
-                    }
+                        },
+                    )
+                    SheetSingleActionButton(label = "应用", onClick = ::applyFilter)
                 }
             }
         }
