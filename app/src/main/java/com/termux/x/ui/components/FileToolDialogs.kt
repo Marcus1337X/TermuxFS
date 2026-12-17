@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Velocity
@@ -466,20 +468,27 @@ fun FilePropertiesSheet(
                     ),
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                SelectionContainer {
-                    Text(
-                        text = absolutePath,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = TextStyle(
-                            color = AppColors.OnSurface,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.StartEllipsis,
-                    )
+                val pathStyle = TextStyle(
+                    color = AppColors.OnSurface,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                )
+                val measurer = rememberTextMeasurer()
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val width = constraints.maxWidth
+                    val pathLabel = remember(absolutePath, width, pathStyle, measurer) {
+                        val parent = absolutePath.lastIndexOf('/', absolutePath.lastIndexOf('/') - 1)
+                        if (parent > 0 && measurer.measure(absolutePath, pathStyle, softWrap = false).size.width > width) {
+                            "…" + absolutePath.substring(parent)
+                        } else {
+                            absolutePath
+                        }
+                    }
+                    SelectionContainer {
+                        Text(text = pathLabel, style = pathStyle)
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
             }
