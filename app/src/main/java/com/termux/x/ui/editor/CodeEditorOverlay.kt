@@ -856,6 +856,11 @@ fun CodeEditorOverlay(
                     }
                 }
 
+                val bandHeight = viewportHeightPx / 2
+                val drawTop by remember(verticalScroll, bandHeight) {
+                    derivedStateOf { (verticalScroll.value / bandHeight).toInt() * bandHeight - 80f }
+                }
+                val drawHeight = viewportHeightPx + bandHeight + 160f
                 val measuredContentHeightDp = with(density) {
                     val textHeightPx = textLayoutResult?.size?.height ?: 0
                     max(textHeightPx.toFloat(), viewportHeightPx).toDp()
@@ -923,9 +928,8 @@ fun CodeEditorOverlay(
                         ) {
                             val layout = textLayoutResult ?: return@Canvas
                             if (layout.lineCount <= 0) return@Canvas
-                            val scrollTop = if (windowed) 0f else verticalScroll.value.toFloat()
-                            val visTop = scrollTop - 80f
-                            val visBottom = if (windowed) size.height else scrollTop + viewportHeightPx + 80f
+                            val visTop = drawTop
+                            val visBottom = visTop + drawHeight
                             val textLen = layout.layoutInput.text.length
                             val maxVisualLine = layout.lineCount - 1
 
@@ -1029,9 +1033,6 @@ fun CodeEditorOverlay(
                                 bottom = scrollPastEndDp,
                             ),
                     ) {
-                        val drawBand by remember(verticalScroll, viewportHeightPx) {
-                            derivedStateOf { (verticalScroll.value / (viewportHeightPx / 2)).toInt() }
-                        }
                         val selectionColors = remember(fieldValue.selection.collapsed) {
                             TextSelectionColors(
                                 handleColor = if (fieldValue.selection.collapsed) {
@@ -1060,14 +1061,9 @@ fun CodeEditorOverlay(
                                         },
                                     )
                                     .drawWithContent {
-                                        if (windowed) {
-                                            val bandTop = drawBand * (viewportHeightPx / 2) - topPaddingPx
-                                            clipRect(
-                                                top = bandTop - 80f,
-                                                bottom = bandTop + viewportHeightPx * 1.5f + 80f,
-                                            ) { this@drawWithContent.drawContent() }
-                                        } else {
-                                            drawContent()
+                                        val top = drawTop - topPaddingPx
+                                        clipRect(top = top, bottom = top + drawHeight) {
+                                            this@drawWithContent.drawContent()
                                         }
                                         if (caretVisible && editorFocused && fieldValue.selection.collapsed &&
                                             fieldValue.selection.start in window.start..window.end
