@@ -36,7 +36,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TermuxFSTheme {
-                Box(Modifier.fillMaxSize().background(AppColors.Surface).systemBarsPadding().displayCutoutPadding()) {
+                val bars = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    .union(WindowInsets.tappableElement.only(WindowInsetsSides.Bottom))
+                Box(Modifier.fillMaxSize().background(AppColors.Surface).windowInsetsPadding(bars).displayCutoutPadding()) {
                     Workspace()
                 }
             }
@@ -363,10 +365,12 @@ private fun Workspace() {
     }
     if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
     document?.let { file ->
-        CodeEditorOverlay(file.path.joinToString("/"), file.path.last(), file.text, settings,
-            { settings = it; prefs.saveEditor(it) }, {}, {},
-            { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
-            { document = null; revision++ })
+        Box(Modifier.fillMaxSize().background(AppColors.Surface).navigationBarsPadding()) {
+            CodeEditorOverlay(file.path.joinToString("/"), file.path.last(), file.text, settings,
+                { settings = it; prefs.saveEditor(it) }, {}, {},
+                { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
+                { document = null; revision++ })
+        }
     }
 }
 

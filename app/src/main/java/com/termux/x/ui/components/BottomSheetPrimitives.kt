@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +79,7 @@ object UnifiedSheetTokens {
 
     val ActionButtonHeight = 48.dp
     val InputHeight = 48.dp
+    val DialogLift = 24.dp
     val HorizontalPadding = 18.dp
 }
 
@@ -104,6 +107,7 @@ fun AdaptiveBottomSheet(
     dismissEnabled: Boolean = true,
     handleBack: Boolean = true,
     onBeforeDismiss: (() -> Unit)? = null,
+    extraLift: Dp = 0.dp,
     content: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -118,7 +122,7 @@ fun AdaptiveBottomSheet(
     val effectiveBottomPaddingPx = maxOf(
         imeBottomPx + with(density) { 14.dp.roundToPx() },
         navBottomPx + with(density) { restingBottomLiftDp.roundToPx() },
-    )
+    ) + with(density) { extraLift.roundToPx() }
     val effectiveBottomPaddingDp = with(density) { effectiveBottomPaddingPx.toDp() }
     val initialHiddenOffsetPx = with(density) { 360.dp.toPx() }
     var sheetHeightPx by remember { mutableIntStateOf(initialHiddenOffsetPx.toInt()) }
@@ -222,6 +226,7 @@ fun AdaptiveBottomSheet(
                 enabled = dismissEnabled,
                 onClick = { requestDismiss() },
             )
+            .navigationBarsPadding()
             .padding(start = 10.dp, end = 10.dp, bottom = effectiveBottomPaddingDp),
         contentAlignment = Alignment.BottomCenter,
     ) {

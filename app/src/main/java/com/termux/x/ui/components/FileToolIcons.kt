@@ -1,7 +1,7 @@
 package com.termux.x.ui.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,27 +16,27 @@ internal fun FluentIcon(resource: Int, color: Color, modifier: Modifier) {
 
 @Composable
 fun FileFolderIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_folder, color, modifier)
+    Icon(Icons.Outlined.Folder, null, modifier, tint = color)
 }
 
 @Composable
 fun ProjectFolderIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_folder_multiple, color, modifier)
+    Icon(Icons.Outlined.FolderSpecial, null, modifier, tint = color)
 }
 
 @Composable
 fun FileDocumentIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_document_text, color, modifier)
+    Icon(Icons.Outlined.Description, null, modifier, tint = color)
 }
 
 @Composable
 fun SystemStorageIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_phone, color, modifier)
+    Icon(Icons.Outlined.Smartphone, null, modifier, tint = color)
 }
 
 @Composable
 fun HomeHouseIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_home, color, modifier)
+    Icon(Icons.Outlined.Home, null, modifier, tint = color)
 }
 
 @Composable
@@ -51,7 +51,7 @@ fun ListToggleIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun ChevronRightSmallIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_chevron_right, color, modifier)
+    Icon(Icons.Outlined.ChevronRight, null, modifier, tint = color)
 }
 
 @Composable
@@ -86,12 +86,12 @@ fun OpExtractIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun OpInfoIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_info, color, modifier)
+    Icon(Icons.Outlined.Info, null, modifier, tint = color)
 }
 
 @Composable
 fun OpCopyIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_copy, color, modifier)
+    Icon(Icons.Outlined.ContentCopy, null, modifier, tint = color)
 }
 
 @Composable
@@ -116,7 +116,7 @@ fun EditorGearIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun EditToolIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_edit, color, modifier)
+    Icon(Icons.Outlined.Edit, null, modifier, tint = color)
 }
 
 @Composable
@@ -126,7 +126,7 @@ fun NotesSortIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun NotesSearchIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_search, color, modifier)
+    Icon(Icons.Outlined.Search, null, modifier, tint = color)
 }
 
 @Composable
@@ -146,9 +146,8 @@ fun SelectionCircleIndicator(
     unselectedFill: Color,
     modifier: Modifier = Modifier,
 ) {
-    FluentIcon(
-        if (isSelected) R.drawable.fluent_checkmark_circle else R.drawable.fluent_circle,
-        if (isSelected) selectedFill else unselectedFill,
-        modifier,
+    Icon(
+        if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+        null, modifier, tint = if (isSelected) selectedFill else unselectedFill,
     )
 }

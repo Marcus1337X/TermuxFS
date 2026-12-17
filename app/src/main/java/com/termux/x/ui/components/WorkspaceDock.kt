@@ -1,21 +1,15 @@
 package com.termux.x.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
@@ -24,15 +18,11 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,7 +42,7 @@ private val NavigationHeight = 60.dp
 @Composable
 internal fun DockDivider() {
     Spacer(
-        Modifier.width(1.dp).fillMaxHeight().background(Palette.Outline),
+        Modifier.width(1.dp).fillMaxHeight().background(Palette.DockOutline),
     )
 }
 
@@ -91,6 +81,25 @@ internal fun DockHint(message: String, color: Color = Palette.OnSurfaceVariant) 
 }
 
 @Composable
+private fun DockRows(
+    upper: @Composable RowScope.() -> Unit,
+    lowerModifier: Modifier = Modifier,
+    lower: @Composable RowScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().dockSurface()) {
+        Box {
+            Row(
+                Modifier.fillMaxWidth().height(QuickActionHeight),
+                verticalAlignment = Alignment.CenterVertically,
+                content = upper,
+            )
+            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Palette.DockOutline))
+        }
+        Row(lowerModifier.fillMaxWidth().height(NavigationHeight), content = lower)
+    }
+}
+
+@Composable
 internal fun SelectionPanel(
     selectedCount: Int,
     onSelectAll: () -> Unit,
@@ -99,10 +108,7 @@ internal fun SelectionPanel(
 ) {
     Column(Modifier.fillMaxWidth().background(Palette.Surface)) {
         DockHint("已选 $selectedCount 项")
-        Row(
-            Modifier.fillMaxWidth().height(QuickActionHeight).dockSurface(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        DockRows(upper = {
             SelectionControl("全选", Palette.OnSurface, onSelectAll) { tint, size ->
                 SelectAllIcon(tint, size)
             }
@@ -110,11 +116,7 @@ internal fun SelectionPanel(
             SelectionControl("取消", Palette.OnSurface, onCancel) { tint, size ->
                 CancelCrossSmallIcon(tint, size)
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().height(NavigationHeight).dockSurface(),
-            content = actions,
-        )
+        }, lower = actions)
     }
 }
 
@@ -236,7 +238,7 @@ internal fun StorageAction(system: Boolean, onClick: () -> Unit, modifier: Modif
         Palette.OnSurface, onClick, modifier,
     ) { tint, size ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (system) SystemStorageIcon(tint, size) else HomeHouseIcon(tint, size)
+            FluentIcon(if (system) R.drawable.fluent_phone else R.drawable.fluent_home, tint, size)
             FluentIcon(R.drawable.fluent_arrow_swap, tint, Modifier.size(16.dp))
         }
     }
@@ -260,77 +262,30 @@ internal fun GroupAction(name: String, onClick: () -> Unit, modifier: Modifier) 
     }
 }
 
-internal val QuickActionClearance = QuickActionHeight + 14.dp
-
-@Composable
-internal fun BoxScope.QuickActions(
-    onCreate: () -> Unit,
-    onUp: (() -> Unit)? = null,
-    left: (@Composable (Modifier) -> Unit)? = null,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val angle by animateFloatAsState(if (expanded) 0f else 180f, tween(180), label = "快捷操作")
-    val inset by animateDpAsState(if (expanded) 0.dp else 16.dp, tween(180), label = "箭头位置")
-    Box(
-        Modifier.align(Alignment.BottomEnd).padding(bottom = 6.dp).height(QuickActionHeight)
-            .pointerInput(expanded) {
-                val threshold = 24.dp.toPx()
-                var distance = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { distance = 0f },
-                    onDragEnd = {
-                        if (distance < -threshold) expanded = true
-                        if (distance > threshold) expanded = false
-                    },
-                    onHorizontalDrag = { _, delta -> distance += delta },
-                )
-            },
-    ) {
-        Row(Modifier.padding(start = inset).dockSurface()) {
-            Spacer(Modifier.width(QuickActionHeight - inset).fillMaxHeight())
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandHorizontally(tween(180), expandFrom = Alignment.Start),
-                exit = shrinkHorizontally(tween(180), shrinkTowards = Alignment.Start),
-            ) {
-                Row(Modifier.fillMaxWidth().height(QuickActionHeight)) {
-                    DockDivider()
-                    val button = Modifier.weight(1f).fillMaxHeight()
-                    if (left != null) {
-                        left(button)
-                        DockDivider()
-                    }
-                    if (onUp != null) {
-                        DockAction("上一级", Palette.OnSurface, onUp, button) { tint, size ->
-                            ReturnUpLevelIcon(tint, size)
-                        }
-                        DockDivider()
-                    }
-                    DockAction("新建", Palette.Primary, onCreate, button) { tint, size ->
-                        PlusActionIcon(tint, size)
-                    }
-                }
-            }
-        }
-        Box(
-            Modifier.size(QuickActionHeight)
-                .systemGestureExclusion()
-                .clickable(role = Role.Button) { expanded = !expanded }
-                .semantics { contentDescription = if (expanded) "收起快捷操作" else "展开快捷操作" }
-                .padding(start = inset),
-            contentAlignment = Alignment.Center,
-        ) {
-            ChevronRightSmallIcon(Palette.Primary, Modifier.size(22.dp).rotate(angle))
-        }
-    }
-}
-
 @Composable
 internal fun WorkspaceDock(
     active: ToolsSubTool,
     onSelect: (ToolsSubTool) -> Unit,
+    onCreate: () -> Unit,
+    onUp: (() -> Unit)? = null,
+    left: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    Row(Modifier.fillMaxWidth().height(NavigationHeight).dockSurface().selectableGroup()) {
+    DockRows(upper = {
+        val button = Modifier.weight(1f).fillMaxHeight()
+        if (left != null) {
+            left(button)
+            DockDivider()
+        }
+        if (onUp != null) {
+            DockAction("上一级", Palette.OnSurface, onUp, button) { tint, size ->
+                ReturnUpLevelIcon(tint, size)
+            }
+            DockDivider()
+        }
+        DockAction("新建", Palette.Primary, onCreate, button) { tint, size ->
+            PlusActionIcon(tint, size)
+        }
+    }, lowerModifier = Modifier.selectableGroup()) {
         ToolsSubTool.entries.forEachIndexed { index, tool ->
             if (index > 0) DockDivider()
             val selected = active == tool

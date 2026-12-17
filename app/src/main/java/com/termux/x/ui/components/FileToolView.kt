@@ -549,25 +549,21 @@ internal fun FileToolScreen(
                     },
                 )
             }
-            if (!isSelectionMode) {
-                QuickActions(
-                    onCreate = { onRequestCreateEntry(isProjectRoot) },
-                    onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
-                    left = if (isProjectRoot) null else { button ->
-                        if (sectionPath.isNotEmpty()) {
-                            RootAction(::navigateToRoot, button)
-                        } else {
-                            StorageAction(section == FileToolSection.SystemStorage, onStorageSwitch, button)
-                        }
-                    },
-                )
-            }
         }
 
         if (!isSelectionMode) {
             WorkspaceDock(
                 active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
                 onSelect = onSelectSubTool,
+                onCreate = { onRequestCreateEntry(isProjectRoot) },
+                onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
+                left = if (isProjectRoot) null else { button ->
+                    if (sectionPath.isNotEmpty()) {
+                        RootAction(::navigateToRoot, button)
+                    } else {
+                        StorageAction(section == FileToolSection.SystemStorage, onStorageSwitch, button)
+                    }
+                },
             )
         } else {
             val project = FileRules.terminalProject(section, effectiveActionParentSegments, selectedNodes)
@@ -983,7 +979,11 @@ fun FilePathBar(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val badgeTint = AppColors.OnSurface
+    val badgeTint = when (section) {
+        FileToolSection.Directory -> AppColors.Primary
+        FileToolSection.Project -> AppColors.Tertiary
+        FileToolSection.SystemStorage -> AppColors.Primary
+    }
 
     Row(
         modifier = modifier
@@ -1047,7 +1047,7 @@ private fun FileListContent(
     onItemLongClick: (FileNode) -> Unit,
 ) {
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-        LazyGroupedCardList(entries, key = { it.id }, bottomPadding = if (isSelectionMode) 14.dp else QuickActionClearance) { node ->
+        LazyGroupedCardList(entries, key = { it.id }) { node ->
             val isSelected = node.id in selectedIds
             val interactionSource = remember { MutableInteractionSource() }
 
@@ -1173,7 +1173,7 @@ private fun FileGridContent(
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = if (isSelectionMode) 14.dp else QuickActionClearance),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(count = (entries.size + 1) / 2, key = { row -> entries[row * 2].id }) { row ->
@@ -1195,7 +1195,7 @@ private fun FileGridContent(
                                     .heightIn(min = 112.dp)
                                     .clip(cellShape)
                                     .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
-                                    .border(1.dp, AppColors.Outline, cellShape)
+                                    .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
                                     .combinedClickable(
                                         interactionSource = interactionSource,
                                         indication = androidx.compose.material3.ripple(),
@@ -1326,7 +1326,7 @@ private fun FileSelectionBottomPanel(
         }
         DockDivider()
         SelectionAction("复制", { onOperationClick(FileOperation.Copy) }, availability.copy) { color, size ->
-            OpCopyIcon(color, size)
+            FluentIcon(R.drawable.fluent_copy, color, size)
         }
         DockDivider()
         SelectionAction("移动", { onOperationClick(FileOperation.Move) }, availability.move) { color, size ->
@@ -1422,6 +1422,7 @@ fun CreateFileEntryModal(
     }
 
     AdaptiveBottomSheet(
+        extraLift = UnifiedSheetTokens.DialogLift,
         onDismiss = onCancel,
         onBeforeDismiss = ::hideIme,
     ) { requestDismiss ->
@@ -1531,6 +1532,6 @@ internal fun PropertiesButton(name: String, onClick: () -> Unit) {
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        OpInfoIcon(AppColors.OnSurface, Modifier.size(42.dp).dockSurface().padding(10.dp))
+        OpInfoIcon(AppColors.Primary, Modifier.size(20.dp))
     }
 }

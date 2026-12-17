@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Shape
@@ -41,17 +44,38 @@ fun Modifier.tactileSurface(
 internal fun Modifier.dockSurface(): Modifier {
     val shape = RoundedCornerShape(8.dp)
     return clip(shape).background(AppColors.SurfaceContainerHigh)
-        .border(1.dp, AppColors.Outline, shape)
+        .border(1.dp, AppColors.DockOutline, shape)
 }
 
 internal fun Modifier.explorerField(focused: Boolean = false): Modifier {
     val shape = RoundedCornerShape(6.dp)
     return clip(shape).background(AppColors.SurfaceContainerLow)
-        .border(if (focused) 2.dp else 1.dp, if (focused) AppColors.Primary else AppColors.Outline, shape)
+        .border(0.75.dp, AppColors.OutlineVariant, shape)
+        .drawBehind {
+            val stroke = if (focused) 2.dp.toPx() else 1.dp.toPx()
+            val y = size.height - stroke / 2
+            drawLine(
+                if (focused) AppColors.Primary else AppColors.OnSurfaceVariant.copy(alpha = 0.6f),
+                Offset(0f, y), Offset(size.width, y), stroke,
+            )
+        }
 }
 
-internal fun Modifier.explorerPane(): Modifier = clip(RoundedCornerShape(8.dp)).background(AppColors.SurfaceContainerLow)
-    .border(1.dp, AppColors.Outline, RoundedCornerShape(8.dp))
+internal fun Modifier.explorerPane(): Modifier = background(AppColors.SurfaceContainerLow)
+    .drawBehind { drawLine(AppColors.OutlineVariant, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+
+
+@Composable
+fun LeadingIcon(
+    tintColor: Color,
+    size: Dp,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(tintColor.copy(alpha = 0.09f)),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
 
 internal val GroupedCardRowHeight = 62.dp
 

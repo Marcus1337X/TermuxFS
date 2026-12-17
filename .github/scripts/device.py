@@ -56,12 +56,10 @@ def check_dock(left=None, middle=None):
                 assert not node.get("text"), name
             x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
             positions[name] = max(positions.get(name, (0, 0)), ((y + bottom) // 2, (x + right) // 2))
-    handle = next(node for node in nodes if node.get("content-desc") == "收起快捷操作")
-    start = int(re.findall(r"\d+", handle.get("bounds"))[2])
     actions = [key for key in keys[:3] if key]
     for index, key in enumerate(actions):
         y, x = positions[key]
-        expected_x = start + (width - start) * (index + 0.5) / len(actions)
+        expected_x = width * (index + 0.5) / len(actions)
         assert y < positions["项目"][0] and abs(x - expected_x) < 8, positions
     centers = [positions[key][1] for key in keys[3:]]
     assert abs(centers[1] - width / 2) < 8, centers
@@ -96,11 +94,6 @@ try:
     find("work")
     labels = {node.get("text") for node in ET.parse(out / "view.xml").iter("node")}
     assert labels.isdisjoint({"storage", "editor-storage", "project-storage"})
-    click("展开快捷操作")
-    find("新建")
-    click("收起快捷操作")
-    find("展开快捷操作")
-    click("展开快捷操作")
     find("新建")
     nav_position = check_dock("切换至系统存储")
     snapshot("files")
@@ -184,7 +177,6 @@ try:
     click("取消")
     shell("input", "keyevent", "KEYCODE_BACK")
     click("编辑")
-    click("展开快捷操作")
     find("分组")
     assert "hidden-folder" not in (out / "view.xml").read_text()
     click("分组")
