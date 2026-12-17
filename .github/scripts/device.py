@@ -173,22 +173,25 @@ def isolate_gallery():
     start = raw.index("<script>const files")
     end = raw.index("</script>", start)
     variants = {
-        "static": raw[:start] + raw[end:],
-        "tiny": re.sub(r"base64,[A-Za-z0-9+/=]+", "base64,AA==", raw),
-        "ascii": re.sub(r"[^\x00-\x7F]", "x", raw),
-        "no-render": raw.replace("render();if(wide.matches||", "if(wide.matches||"),
-        "no-svg": re.sub(r"<svg.*?</svg>", "", raw, flags=re.S),
-        "original": raw,
+        "normal": raw,
+        "no-css": re.sub(r"<style>.*?</style>", "", raw, flags=re.S),
+        "pixels": raw.replace("#deck{height:100%;height:100dvh}", "#deck{height:620px}"),
+        "fixed": raw.replace("#deck{height:100%;height:100dvh}", "#deck{position:fixed;inset:0}"),
+        "no-clip": raw.replace("overflow:hidden", "overflow:visible"),
+        "no-viewport": re.sub('<meta name="viewport".*?>', "", raw),
+        "minimal": "<!doctype html><html><head></head><body style='margin:0;height:100vh;overflow:hidden'><div style='height:100%;background:#f90'>TEST</div></body></html>",
     }
-    variants["direct-src"] = raw.replace("""src="' + src + '" """.strip().replace(" ", ""), 'data-image="pending"').replace(
-        ".join('')\n}\nconst find", """.join('')
- list.querySelectorAll('img').forEach((img,i)=>{img.src=rows[i].video?rows[i].cover:rows[i].src})
-}
-const find""")
+    probe = """<script>
+    setTimeout(()=>{
+       console.log("screen",innerWidth,innerHeight,document.documentElement.clientHeight,document.body.clientHeight,document.readyState);
+       for (const el of document.querySelectorAll('#deck, .stage, .browser, #items'))
+         console.log(el.id||el.className,el.clientWidth,el.clientHeight,el.childElementCount)
+    },500);
+    </script>"""
     for name, text in variants.items():
         shell("am", "force-stop", package)
         run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/probe.html'"],
-            input=text.encode(), check=True)
+            input=text.replace("</body>",probe+"</body>").encode(), check=True)
         shell("am", "start", "-W", "-n", package + "/com.termux.x.MainActivity")
         click("probe.html")
         sleep(2)
@@ -197,7 +200,9 @@ const find""")
         shell("input", "tap", str(x), str(y))
         sleep(5)
         snapshot(name)
-        (out / (name + ".txt")).write_text(shell("top", "-b", "-n", "1", "-m", "15"))
+        click("日志")
+        sleep(1)
+        snapshot(name + "-log")
         print("Captured", name, len(text), flush=True)
 
 
