@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
@@ -129,6 +128,7 @@ import com.termux.x.ui.components.FileActionToastPill
 import com.termux.x.ui.components.SheetDualActionButtons
 import com.termux.x.ui.components.SheetSingleActionButton
 import com.termux.x.ui.components.SheetTitleHeader
+import com.termux.x.ui.components.WorkspaceDialogActions
 import com.termux.x.ui.model.EditorPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -148,7 +148,6 @@ fun CodeEditorOverlay(
     fileName: String,
     initialContent: String,
     editorPrefs: EditorPreferences,
-    onEditorPrefsChange: (EditorPreferences) -> Unit = {},
     onRequestShowImeWindowMode: () -> Unit,
     onLockImeHidden: () -> Unit,
     onSave: suspend (String) -> Unit,
@@ -1689,11 +1688,11 @@ fun EditorLiveSettingsSheet(
     prefs: EditorPreferences,
     onUpdate: (EditorPreferences) -> Unit,
     onDismiss: () -> Unit,
-) {
+) = MaterialTheme(colorScheme = EditorColors.Scheme) {
     var draftPrefs by remember(prefs) { mutableStateOf(prefs) }
     val settingsScrollState = rememberScrollState()
 
-    AdaptiveBottomSheet(onDismiss = onDismiss) { requestDismiss ->
+    AdaptiveBottomSheet(onDismiss = onDismiss, fullHeight = true) { requestDismiss ->
         SheetTitleHeader(title = "编辑器设置")
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -1711,7 +1710,7 @@ fun EditorLiveSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 420.dp)
+                .weight(1f)
                 .verticalScroll(settingsScrollState),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1745,7 +1744,7 @@ fun EditorLiveSettingsSheet(
             )
             EditorSegmentedChoiceRow(
                 label = "自动保存",
-                options = listOf(0L to "关闭", 1500L to "1.5s", 3000L to "3s"),
+                options = listOf(0L to "关闭", 1500L to "1.5s", 2000L to "2s", 3000L to "3s"),
                 selected = draftPrefs.autosaveDelayMs,
                 onSelect = { draftPrefs = draftPrefs.copy(autosaveDelayMs = it) },
             )
@@ -1763,10 +1762,10 @@ fun EditorLiveSettingsSheet(
             EditorBooleanToggleRow("本地词汇补全", draftPrefs.wordCompletion) { draftPrefs = draftPrefs.copy(wordCompletion = it) }
         }
         Spacer(modifier = Modifier.height(14.dp))
-        SheetSingleActionButton(
-            label = "保存",
-            isPrimary = true,
-            onClick = {
+        WorkspaceDialogActions(
+            confirmLabel = "保存",
+            onCancel = requestDismiss,
+            onConfirm = {
                 onUpdate(draftPrefs)
                 requestDismiss()
             },

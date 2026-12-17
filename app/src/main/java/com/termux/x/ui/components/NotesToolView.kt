@@ -161,6 +161,7 @@ internal fun NotesToolScreen(
     onRequestDeleteNotes: (List<NoteItem>) -> Unit,
     statusBarTopPadding: Dp,
     listModifier: Modifier,
+    onEditorSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onProperties: (NoteItem) -> Unit = {},
 ) {
@@ -314,6 +315,20 @@ internal fun NotesToolScreen(
                     selectedOrder = storeState.sortOrder,
                     onSelectOrder = onChangeSortOrder,
                 )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            onEditorSettings()
+                        }
+                        .semantics { contentDescription = "编辑器设置" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EditorGearIcon(AppColors.OnSurface.copy(alpha = 0.88f), Modifier.size(22.dp))
+                }
             }
         }
 

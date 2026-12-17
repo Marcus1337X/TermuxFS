@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.termux.x.ui.components.*
 import com.termux.x.ui.editor.CodeEditorOverlay
 import com.termux.x.ui.editor.EditorColors
+import com.termux.x.ui.editor.EditorLiveSettingsSheet
 import com.termux.x.ui.model.*
 import com.termux.x.ui.theme.*
 import kotlinx.coroutines.*
@@ -80,7 +81,7 @@ private fun Context.openTermux(directory: String) {
 }
 
 private data class Document(val path: List<String>, val text: String)
-private enum class Panel { New, Groups, Assign, Rename, Delete, Properties, Copy, Move, Archive, ArchiveTarget }
+private enum class Panel { New, EditorSettings, Groups, Assign, Rename, Delete, Properties, Copy, Move, Archive, ArchiveTarget }
 
 @Composable
 private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit) {
@@ -267,6 +268,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
             { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp,
             listModifier = listModifier,
+            onEditorSettings = { panel = Panel.EditorSettings },
             onProperties = { noteAction(Panel.Properties, listOf(it)) },
         )
         if (failure != null) Text(failure!!, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
@@ -304,6 +306,11 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             dismiss()
             runIo { storage.create(path + name, type != FileEntryType.File) }
         }
+        Panel.EditorSettings -> EditorLiveSettingsSheet(
+            prefs = settings,
+            onUpdate = { settings = it; prefs.saveEditor(it) },
+            onDismiss = dismiss,
+        )
         Panel.Groups -> NotesGroupManagerSheet(
             state, { group = it; dismiss() },
             { library.nameGroup(it); revision++ },
@@ -382,7 +389,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
     if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
     document?.let { file ->
         CodeEditorOverlay(file.path.joinToString("/"), file.path.last(), file.text, settings,
-            { settings = it; prefs.saveEditor(it) }, {}, {},
+            {}, {},
             { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
             { onDocumentChange(null); revision++ })
     }

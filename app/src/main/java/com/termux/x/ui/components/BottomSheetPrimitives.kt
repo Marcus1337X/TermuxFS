@@ -107,6 +107,7 @@ fun AdaptiveBottomSheet(
     handleBack: Boolean = true,
     onBeforeDismiss: (() -> Unit)? = null,
     extraLift: Dp = 0.dp,
+    fullHeight: Boolean = false,
     content: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -118,12 +119,12 @@ fun AdaptiveBottomSheet(
     }
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val effectiveBottomPaddingPx = maxOf(
+    val effectiveBottomPaddingPx = if (fullHeight) 0 else maxOf(
         imeBottomPx + with(density) { 14.dp.roundToPx() },
         navBottomPx + with(density) { restingBottomLiftDp.roundToPx() },
     ) + with(density) { extraLift.roundToPx() }
     val effectiveBottomPaddingDp = with(density) { effectiveBottomPaddingPx.toDp() }
-    val initialHiddenOffsetPx = with(density) { 360.dp.toPx() }
+    val initialHiddenOffsetPx = with(density) { if (fullHeight) screenHeightDp.dp.toPx() else 360.dp.toPx() }
     var sheetHeightPx by remember { mutableIntStateOf(initialHiddenOffsetPx.toInt()) }
     val offsetY = remember { Animatable(initialHiddenOffsetPx) }
     var isClosing by remember { mutableStateOf(false) }
@@ -225,16 +226,16 @@ fun AdaptiveBottomSheet(
                 enabled = dismissEnabled,
                 onClick = { requestDismiss() },
             )
-            .padding(start = 10.dp, end = 10.dp, bottom = effectiveBottomPaddingDp),
+            .padding(horizontal = if (fullHeight) 0.dp else 10.dp)
+            .padding(bottom = effectiveBottomPaddingDp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = (if (fullHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .onSizeChanged { if (it.height > 0) sheetHeightPx = it.height }
                 .graphicsLayer { translationY = offsetY.value }
                 .tactileSurface(
-                    shape = UnifiedSheetTokens.FloatingSheetShape,
+                    shape = if (fullHeight) UnifiedSheetTokens.SheetShape else UnifiedSheetTokens.FloatingSheetShape,
                     bottomColor = MaterialTheme.colorScheme.surfaceContainer,
                 )
                 .nestedScroll(nestedScroll)
