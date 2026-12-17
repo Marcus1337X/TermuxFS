@@ -1,5 +1,6 @@
 package com.termux.x
 
+import com.termux.x.ui.components.compactPropertyPath
 import com.termux.x.ui.model.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -7,6 +8,16 @@ import org.junit.Test
 class WorkspaceTest {
     private val file = FileNode("a", "a.txt", FileEntryType.File)
     private val folder = FileNode("b", "b", FileEntryType.Folder)
+
+    @Test fun propertyPathsKeepWholeDirectoriesAsSpaceAllows() {
+        val path = "/storage/emulated/0/Documents/TermuxFS/README.md"
+        fun atWidth(width: Int) = compactPropertyPath(path) { it.length <= width }
+        val expanded = "…/Documents/TermuxFS/README.md"
+        assertEquals(path, atWidth(path.length))
+        assertEquals(expanded, atWidth(expanded.length))
+        assertEquals("…/TermuxFS/README.md", atWidth(expanded.length - 1))
+        assertEquals("…/TermuxFS/README.md", atWidth(5))
+    }
 
     @Test fun rootsAreDistinctFromOrdinaryFolders() {
         val items = listOf(file, folder)

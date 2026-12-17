@@ -479,11 +479,8 @@ fun FilePropertiesSheet(
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val width = constraints.maxWidth
                     val pathLabel = remember(absolutePath, width, pathStyle, measurer) {
-                        val parent = absolutePath.lastIndexOf('/', absolutePath.lastIndexOf('/') - 1)
-                        if (parent > 0 && measurer.measure(absolutePath, pathStyle, softWrap = false).size.width > width) {
-                            "…" + absolutePath.substring(parent)
-                        } else {
-                            absolutePath
+                        compactPropertyPath(absolutePath) { candidate ->
+                            measurer.measure(candidate, pathStyle, softWrap = false).size.width <= width
                         }
                     }
                     SelectionContainer {
@@ -506,6 +503,18 @@ fun FilePropertiesSheet(
             )
         }
     }
+}
+
+internal fun compactPropertyPath(path: String, fits: (String) -> Boolean): String {
+    if (fits(path)) return path
+    var start = path.lastIndexOf('/', path.lastIndexOf('/') - 1)
+    if (start <= 0) return path
+    while (true) {
+        val previous = path.lastIndexOf('/', start - 1)
+        if (previous <= 0 || !fits("…" + path.substring(previous))) break
+        start = previous
+    }
+    return "…" + path.substring(start)
 }
 
 @Composable
