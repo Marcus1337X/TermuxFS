@@ -169,6 +169,7 @@ def html_preview():
 
 
 def media_preview():
+    print(shell("dumpsys", "webviewupdate"), flush=True)
     click("媒体浏览与查看.html")
     sleep(2)
     find("媒体浏览与查看.html")

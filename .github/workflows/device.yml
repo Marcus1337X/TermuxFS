@@ -17,6 +17,11 @@ on:
         description: Test the original media gallery HTML
         type: boolean
         default: false
+      api:
+        description: Android API level
+        type: choice
+        options: ['31', '35']
+        default: '31'
 permissions:
   contents: read
   actions: read
@@ -41,7 +46,7 @@ jobs:
           curl -fLsS --retry 3 -o termux.apk 'https://github.com/termux/termux-app/releases/download/v0.118.3/termux-app_v0.118.3%2Bgithub-debug_x86_64.apk'
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 31
+          api-level: ${{ inputs.api }}
           arch: x86_64
           profile: pixel_4
           disable-animations: true
