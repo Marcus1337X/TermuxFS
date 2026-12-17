@@ -284,6 +284,12 @@ fun CodeEditorOverlay(
         mutableStateOf(EditorWindow.around(fieldValue.text, logicalLineStarts, windowAnchor, wordWrap))
     }
     val window = currentWindow
+    val inputValue = window.inputValue(fieldValue)
+    if (inputValue !== fieldValue) {
+        LaunchedEffect(inputValue) {
+            fieldValue = currentWindow.inputValue(fieldValue)
+        }
+    }
     fun moveWindow(offset: Int, screenY: Float) {
         windowAnchor = offset
         pendingScroll = offset to screenY
@@ -1032,7 +1038,7 @@ fun CodeEditorOverlay(
                         }
                         CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
                             BasicTextField(
-                                value = fieldValue,
+                                value = inputValue,
                                 onValueChange = ::applyTextChange,
                                 modifier = Modifier
                                     .then(

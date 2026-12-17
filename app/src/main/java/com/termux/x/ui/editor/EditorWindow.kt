@@ -1,11 +1,17 @@
 package com.termux.x.ui.editor
 
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
 
 internal data class EditorWindow(val start: Int, val end: Int) : OffsetMapping {
     override fun originalToTransformed(offset: Int) = offset.coerceIn(start, end) - start
 
     override fun transformedToOriginal(offset: Int) = start + offset
+
+    fun inputValue(value: TextFieldValue): TextFieldValue {
+        val range = value.composition ?: return value
+        return if (range.min >= start && range.max <= end) value else value.copy(composition = null)
+    }
 
     fun visibleRanges(matches: List<IntRange>): List<IntRange> = matches.map {
         originalToTransformed(it.first) until originalToTransformed(it.last + 1)

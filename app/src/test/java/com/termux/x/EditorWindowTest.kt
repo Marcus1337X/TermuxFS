@@ -1,6 +1,8 @@
 package com.termux.x
 
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.termux.x.ui.editor.CachedSyntaxVisualTransformation
 import com.termux.x.ui.editor.CodeLanguage
 import com.termux.x.ui.editor.EditorWindow
@@ -32,6 +34,14 @@ class EditorWindowTest {
         assertEquals(text.length, result.offsetMapping.transformedToOriginal(span.end))
         assertEquals(1, lines.logicalLineAt(match.first))
         assertEquals(0, result.offsetMapping.originalToTransformed(0))
+    }
+
+    @Test fun scrollingPastComposingTextCommitsOnlyTheImeComposition() {
+        val value = TextFieldValue("abcdefghi", TextRange(7), TextRange(5, 7))
+        assertSame(value, EditorWindow(3, 7).inputValue(value))
+        for (window in listOf(EditorWindow(0, 5), EditorWindow(0, 6), EditorWindow(6, 9), EditorWindow(7, 9))) {
+            assertEquals(value.copy(composition = null), window.inputValue(value))
+        }
     }
 
     @Test fun initialWindowUsesTheSameBudgetAsTheMiddleOfALongLine() {
