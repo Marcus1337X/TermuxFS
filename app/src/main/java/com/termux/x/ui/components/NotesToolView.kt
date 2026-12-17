@@ -1069,7 +1069,7 @@ fun NotesGroupManagerSheet(
                     withStyle(boldEmphasis) {
                         append(targetDeleteGroup.name)
                     }
-                    append("」？文件将移至「")
+                    append("」\u00A0？文件将移至「")
                     withStyle(boldEmphasis) {
                         append(NoteGroup.Ungrouped.name)
                     }

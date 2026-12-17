@@ -565,7 +565,7 @@ fun FileDeleteConfirmDialog(
                 withStyle(boldEmphasis) {
                     append(selectedNodes.first().name)
                 }
-                append("？")
+                append("\u00A0？")
             } else {
                 append("删除所选 ")
                 withStyle(boldEmphasis) {
