@@ -100,6 +100,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -279,8 +280,14 @@ fun CodeEditorOverlay(
 
     var windowAnchor by remember(documentId) { mutableIntStateOf(0) }
     var pendingScroll by remember(documentId) { mutableStateOf<Pair<Int, Float>?>(null) }
-    val window = remember(logicalLineStarts, windowAnchor, wordWrap) {
-        EditorWindow.around(fieldValue.text, logicalLineStarts, windowAnchor, wordWrap)
+    var currentWindow by remember(logicalLineStarts, wordWrap) {
+        mutableStateOf(EditorWindow.around(fieldValue.text, logicalLineStarts, windowAnchor, wordWrap))
+    }
+    val window = currentWindow
+    fun moveWindow(offset: Int, screenY: Float) {
+        windowAnchor = offset
+        pendingScroll = offset to screenY
+        currentWindow = EditorWindow.around(fieldValue.text, logicalLineStarts, offset, wordWrap)
     }
     val firstWindowLine = logicalLineStarts.logicalLineAt(window.start)
     val lastWindowLine = logicalLineStarts.logicalLineAt(window.end)
@@ -477,8 +484,7 @@ fun CodeEditorOverlay(
 
     fun scrollToOffsetExact(offset: Int) {
         if (offset !in window.start..window.end) {
-            windowAnchor = offset
-            pendingScroll = offset to with(density) { 48.dp.toPx() }
+            moveWindow(offset, with(density) { 48.dp.toPx() })
             return
         }
         val layout = textLayoutResult ?: return
@@ -712,8 +718,7 @@ fun CodeEditorOverlay(
     LaunchedEffect(fieldValue.selection.start, fieldValue.text) {
         val cursor = fieldValue.selection.start
         if (previewOrigin == null && cursor !in window.start..window.end && pendingScroll?.first != cursor) {
-            windowAnchor = cursor
-            pendingScroll = cursor to topMarginPx
+            moveWindow(cursor, topMarginPx)
         }
     }
 
@@ -725,24 +730,28 @@ fun CodeEditorOverlay(
         if (windowed && !fieldValue.text.regionMatches(window.start, rendered, 0, rendered.length)) {
             return@LaunchedEffect
         }
-        pendingScroll?.let { (offset, screenY) ->
-            val rect = layout.getCursorRect(window.originalToTransformed(offset))
-            verticalScroll.dispatchRawDelta(rect.top + topPaddingPx - screenY - verticalScroll.value)
-            pendingScroll = null
-        }
         if (!windowed) return@LaunchedEffect
         snapshotFlow { verticalScroll.value }.collect { scroll ->
             val margin = bodyHeightPx / 2
             val nearStart = window.start > 0 && scroll < margin
             val nearEnd = window.end < fieldValue.text.length && scroll + bodyHeightPx + margin >= layout.size.height
             if (pendingScroll == null && (nearStart || nearEnd)) {
-                val line = layout.getLineForVerticalPosition(scroll - topPaddingPx)
+                val top = scroll - topPaddingPx
+                fun lineStart(y: Float) = window.transformedToOriginal(layout.getLineStart(layout.getLineForVerticalPosition(y)))
+                val focus = lineStart(if (nearEnd) top + bodyHeightPx else top)
+                var next = EditorWindow.around(fieldValue.text, logicalLineStarts, focus, wordWrap)
+                if (nearEnd && next.end > window.end) {
+                    val start = minOf(next.start, lineStart(top - bodyHeightPx))
+                    val aligned = layout.getLineStart(layout.getLineForOffset(window.originalToTransformed(start)))
+                    next = next.copy(start = window.transformedToOriginal(aligned))
+                } else if (nearStart && next.start < window.start) {
+                    next = next.copy(end = maxOf(next.end, lineStart(top + bodyHeightPx * 2)))
+                } else return@collect
+                val line = layout.getLineForVerticalPosition(top)
                 val anchor = window.transformedToOriginal(layout.getLineStart(line))
-                val next = EditorWindow.around(fieldValue.text, logicalLineStarts, anchor, wordWrap)
-                if ((nearStart && next.start < window.start) || (nearEnd && next.end > window.end)) {
-                    pendingScroll = anchor to (layout.getLineTop(line) + topPaddingPx - scroll)
-                    windowAnchor = anchor
-                }
+                windowAnchor = focus
+                pendingScroll = anchor to (layout.getLineTop(line) - top)
+                currentWindow = next
             }
         }
     }
@@ -847,6 +856,20 @@ fun CodeEditorOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
+                        .layout { measurable, constraints ->
+                            val child = measurable.measure(constraints)
+                            val restore = pendingScroll
+                            if (restore != null && currentWindow == window) {
+                                val result = textLayoutResult
+                                if (result != null && result.layoutInput.text.length == window.end - window.start) {
+                                    val line = result.getLineForOffset(window.originalToTransformed(restore.first))
+                                    val target = result.getLineTop(line) + topPaddingPx - restore.second
+                                    verticalScroll.dispatchRawDelta(target - verticalScroll.value)
+                                    pendingScroll = null
+                                }
+                            }
+                            layout(child.width, child.height) { child.placeRelative(0, 0) }
+                        }
                         .verticalScroll(verticalScroll, enabled = previewOrigin == null),
                 ) {
                     if (showGutter) {
@@ -891,9 +914,9 @@ fun CodeEditorOverlay(
                         ) {
                             val layout = textLayoutResult ?: return@Canvas
                             if (layout.lineCount <= 0) return@Canvas
-                            val scrollTop = verticalScroll.value.toFloat()
+                            val scrollTop = if (windowed) 0f else verticalScroll.value.toFloat()
                             val visTop = scrollTop - 80f
-                            val visBottom = scrollTop + viewportHeightPx + 80f
+                            val visBottom = if (windowed) size.height else scrollTop + viewportHeightPx + 80f
                             val textLen = layout.layoutInput.text.length
                             val maxVisualLine = layout.lineCount - 1
 

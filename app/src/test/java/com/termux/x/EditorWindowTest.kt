@@ -34,6 +34,15 @@ class EditorWindowTest {
         assertEquals(0, result.offsetMapping.originalToTransformed(0))
     }
 
+    @Test fun initialWindowUsesTheSameBudgetAsTheMiddleOfALongLine() {
+        val text = "x".repeat(100_000)
+        val lines = intArrayOf(0)
+        val initial = EditorWindow.around(text, lines, 0)
+        val middle = EditorWindow.around(text, lines, 50_000)
+        assertEquals(0, initial.start)
+        assertEquals(middle.end - middle.start, initial.end)
+    }
+
     @Test fun manyShortLinesCanScrollBackToStart() {
         val text = "a\n".repeat(100_000)
         val lines = IntArray(100_001) { it * 2 }

@@ -20,10 +20,10 @@ internal data class EditorWindow(val start: Int, val end: Int) : OffsetMapping {
             val center = offset.coerceIn(0, text.length)
             val line = lines.logicalLineAt(center)
             val lineStart = lines[(line - SIDE_LINES).coerceAtLeast(0)]
-            val lineEnd = lines.getOrNull(line + SIDE_LINES) ?: text.length
+            val lineEnd = lines.getOrNull(maxOf(line + SIDE_LINES, SIDE_LINES * 2)) ?: text.length
             if (!wordWrap) return EditorWindow(lineStart, lineEnd)
             var start = maxOf(lineStart, center - SIDE_CHARS)
-            var end = minOf(lineEnd, center + SIDE_CHARS)
+            var end = minOf(lineEnd, maxOf(center + SIDE_CHARS, SIDE_CHARS * 2))
             val first = lines.logicalLineAt(start)
             val last = lines.logicalLineAt(end)
             if (start != lines[first] && first < line && lines[first + 1] <= center - SIDE_CHARS / 2) start = lines[first + 1]
