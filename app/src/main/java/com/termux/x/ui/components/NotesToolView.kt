@@ -13,7 +13,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -427,12 +426,12 @@ internal fun NotesToolScreen(
                                     Color.Transparent
                                 },
                             )
-                            .combinedClickable(
+                            .entryGestures(search, isSelectionMode,
                                 onClick = {
                                     if (isSelectionMode) {
                                         toggleSelect(note.id)
                                     } else {
-                                        search.onResultTap { openNote(note) }
+                                        openNote(note)
                                     }
                                 },
                                 onLongClick = {
@@ -554,7 +553,7 @@ internal fun NotesToolScreen(
                         if (isSelectionMode) {
                             NoteSelectionCircle(selected = isSelected)
                         } else {
-                            PropertiesButton(note.name) { search.onResultTap { onProperties(note) } }
+                            PropertiesButton(note.name) { search.openResult { onProperties(note) } }
                         }
                     }
                 }
@@ -585,12 +584,12 @@ internal fun NotesToolScreen(
                                             .clip(cellShape)
                                             .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
                                             .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
-                                            .combinedClickable(
+                                            .entryGestures(search, isSelectionMode,
                                                 onClick = {
                                                     if (isSelectionMode) {
                                                         toggleSelect(note.id)
                                                     } else {
-                                                        search.onResultTap { openNote(note) }
+                                                        openNote(note)
                                                     }
                                                 },
                                                 onLongClick = {
@@ -609,7 +608,7 @@ internal fun NotesToolScreen(
                                         if (media != null) {
                                             MediaTile(media, buildSearchHighlightedName(note.name, searchQuery), note.sizeText) {
                                                 if (isSelectionMode) NoteSelectionCircle(isSelected)
-                                                else PropertiesButton(note.name) { search.onResultTap { onProperties(note) } }
+                                                else PropertiesButton(note.name) { search.openResult { onProperties(note) } }
                                             }
                                             return@Column
                                         }
@@ -622,7 +621,7 @@ internal fun NotesToolScreen(
                                             if (isSelectionMode) {
                                                 NoteSelectionCircle(selected = isSelected)
                                             } else {
-                                                PropertiesButton(note.name) { search.onResultTap { onProperties(note) } }
+                                                PropertiesButton(note.name) { search.openResult { onProperties(note) } }
                                             }
                                         }
 

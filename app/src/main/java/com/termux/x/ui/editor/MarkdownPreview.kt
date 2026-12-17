@@ -148,8 +148,18 @@ internal fun MarkdownPreview(content: String, storage: Storage, path: List<Strin
         }
     }
 
-private class Reader(val storage: Storage, val directory: List<String>, val doc: MarkdownDocument, val open: (String) -> Unit) {
-    private fun AnnotatedString.Builder.inline(node: Node, depth: Int = 0) {
+internal fun Node.startsPreviewBlock(): Boolean {
+    if (this !is Element) return false
+    return when (tagName()) {
+        "br" -> false
+        "img" -> true
+        "del", "ins" -> selectFirst("img") != null
+        else -> isBlock || selectFirst("img") != null
+    }
+}
+
+internal fun previewText(nodes: List<Node>, open: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+    fun AnnotatedString.Builder.appendNode(node: Node, depth: Int = 0) {
         if (node is TextNode) {
             val text = node.wholeText
             append(if (node.previousSibling()?.nodeName() == "br") text.removePrefix("\n") else text)
@@ -162,7 +172,7 @@ private class Reader(val storage: Storage, val directory: List<String>, val doc:
             "img" -> append(node.attr("alt"))
             "input" -> if (node.attr("type") == "checkbox") append(if (node.hasAttr("checked")) "☑ " else "☐ ")
             "code", "kbd" -> append(node.wholeText())
-            else -> node.childNodes().forEach { inline(it, depth + 1) }
+            else -> node.childNodes().forEach { appendNode(it, depth + 1) }
         }
         if (length == start) return
         val style = when (node.tagName()) {
@@ -184,7 +194,11 @@ private class Reader(val storage: Storage, val directory: List<String>, val doc:
         addStyle(style, start, length)
     }
 
-    private fun rich(element: Element) = buildAnnotatedString { inline(element) }
+    nodes.forEach { appendNode(it) }
+}
+
+private class Reader(val storage: Storage, val directory: List<String>, val doc: MarkdownDocument, val open: (String) -> Unit) {
+    private fun rich(element: Element) = previewText(listOf(element), open)
 
     @Composable
     fun Block(e: Element, depth: Int = 0) {
@@ -270,12 +284,12 @@ private class Reader(val storage: Storage, val directory: List<String>, val doc:
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val pending = mutableListOf<Node>()
             for (node in e.childNodes() + listOf(null)) {
-                if (node != null && !(node is Element && (node.isBlock || node.tagName() == "img" || node.selectFirst("img") != null))) {
+                if (node != null && !node.startsPreviewBlock()) {
                     pending += node
                     continue
                 }
                 if (pending.isNotEmpty()) {
-                    val text = buildAnnotatedString { pending.forEach { inline(it) } }
+                    val text = previewText(pending, open)
                     if (text.isNotBlank()) Text(text)
                     pending.clear()
                 }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -393,6 +392,7 @@ internal fun FileToolScreen(
                 }
             } else if (viewMode == FileViewMode.List) {
                 FileListContent(
+                    search = search,
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
@@ -401,9 +401,9 @@ internal fun FileToolScreen(
                     mediaFor = ::mediaFor,
                     onProperties = { node ->
                         val parent = searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments
-                        search.onResultTap { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
+                        search.openResult { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
                     },
-                    onItemClick = { node -> search.onResultTap { handleItemClick(node) } },
+                    onItemClick = ::handleItemClick,
                     onItemLongClick = { node ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (!isSelectionMode) {
@@ -415,6 +415,7 @@ internal fun FileToolScreen(
                 )
             } else {
                 FileGridContent(
+                    search = search,
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
@@ -423,9 +424,9 @@ internal fun FileToolScreen(
                     mediaFor = ::mediaFor,
                     onProperties = { node ->
                         val parent = searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments
-                        search.onResultTap { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
+                        search.openResult { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
                     },
-                    onItemClick = { node -> search.onResultTap { handleItemClick(node) } },
+                    onItemClick = ::handleItemClick,
                     onItemLongClick = { node ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (!isSelectionMode) {
@@ -949,6 +950,7 @@ fun FilePathBar(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileListContent(
+    search: WorkspaceSearch,
     entries: List<FileNode>,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
@@ -974,7 +976,7 @@ private fun FileListContent(
                             Color.Transparent
                         },
                     )
-                    .combinedClickable(
+                    .entryGestures(search, isSelectionMode,
                         onClick = { onItemClick(node) },
                         onLongClick = { onItemLongClick(node) },
                     )
@@ -1066,6 +1068,7 @@ private fun FileListContent(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileGridContent(
+    search: WorkspaceSearch,
     entries: List<FileNode>,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
@@ -1105,7 +1108,7 @@ private fun FileGridContent(
                                     .clip(cellShape)
                                     .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
                                     .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
-                                    .combinedClickable(
+                                    .entryGestures(search, isSelectionMode,
                                         onClick = { onItemClick(node) },
                                         onLongClick = { onItemLongClick(node) },
                                     )

@@ -1,10 +1,29 @@
 package com.termux.x
 
 import com.termux.x.ui.editor.parseMarkdown
+import com.termux.x.ui.editor.previewText
+import com.termux.x.ui.editor.startsPreviewBlock
 import org.junit.Assert.*
 import org.junit.Test
 
 class MarkdownTest {
+    @Test fun adjacentLinesStayInOneTextBlock() {
+        val paragraph = parseMarkdown("**粗体文本**\n正常文本").blocks.single()
+        val nodes = paragraph.childNodes()
+        assertFalse(nodes.any { it.startsPreviewBlock() })
+        val rendered = previewText(nodes) {}
+        assertEquals("粗体文本\n正常文本", rendered.text)
+        assertEquals(4, rendered.spanStyles.single().end)
+    }
+
+    @Test fun inlineStylesAndExplicitBreaksDoNotAddParagraphSpacing() {
+        val doc = parseMarkdown("甲 ~~乙~~ *丙*  \r\n丁<br><br>戊\n\n下一段")
+        assertEquals(2, doc.blocks.size)
+        val nodes = doc.blocks.first().childNodes()
+        assertFalse(nodes.any { it.startsPreviewBlock() })
+        assertEquals("甲 乙 丙\n丁\n\n戊", previewText(nodes) {}.text)
+    }
+
     @Test fun preservesLineBreaksWithoutChangingCodeOrParagraphs() {
         val doc = parseMarkdown("第一行\r\n**第二行**  \r\n第三行\n\n> 甲\n> 乙\n\n~~~\nA\nB\n~~~")
         assertEquals(3, doc.blocks.size)

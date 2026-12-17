@@ -7,7 +7,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
@@ -932,7 +931,8 @@ class SyntaxHighlightBaseCache {
     }
 }
 
-class CachedSyntaxVisualTransformation(
+internal class CachedSyntaxVisualTransformation(
+    private val window: EditorWindow,
     private val baseCache: SyntaxHighlightBaseCache,
     private val language: CodeLanguage,
     private val rainbowBrackets: Boolean,
@@ -949,18 +949,21 @@ class CachedSyntaxVisualTransformation(
         if (cachedFinal != null && lastFinalText == raw) {
             return cachedFinal
         }
-        val base = baseCache.getOrCompute(
+        val sliced = window.start != 0 || window.end != raw.length
+        val base = if (sliced && raw.length > MAX_HIGHLIGHT_CHARS) {
+            AnnotatedString(raw.substring(window.start, window.end))
+        } else baseCache.getOrCompute(
             text = raw,
             language = language,
             rainbowBrackets = rainbowBrackets,
         )
         val decorated = editorHighlighter.overlayDecorations(
-            base = base,
-            searchMatches = searchMatches,
+            base = if (sliced && raw.length <= MAX_HIGHLIGHT_CHARS) base.subSequence(window.start, window.end) else base,
+            searchMatches = if (sliced) window.visibleRanges(searchMatches) else searchMatches,
             activeMatchIndex = activeMatchIndex,
-            selectionMatches = selectionMatches,
+            selectionMatches = if (sliced) window.visibleRanges(selectionMatches) else selectionMatches,
         )
-        val transformed = TransformedText(decorated, OffsetMapping.Identity)
+        val transformed = TransformedText(decorated, window)
         lastFinalText = raw
         lastFinalResult = transformed
         return transformed

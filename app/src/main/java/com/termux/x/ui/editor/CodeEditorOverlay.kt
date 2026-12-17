@@ -135,6 +135,7 @@ import com.termux.x.ui.model.EditorPreferences
 import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -253,7 +254,36 @@ fun CodeEditorOverlay(
         }
     }
 
+    val logicalLineStarts = remember(fieldValue.text) {
+        val txt = fieldValue.text
+        var starts = IntArray(16)
+        var count = 1
+        var newline = txt.indexOf('\n')
+        while (newline >= 0) {
+            if (count == starts.size) starts = starts.copyOf(count * 2)
+            starts[count++] = newline + 1
+            newline = txt.indexOf('\n', newline + 1)
+        }
+        starts.copyOf(count)
+    }
+
+    val wordWrap = editorPrefs.wordWrap || remember(logicalLineStarts) {
+        logicalLineStarts.indices.any { i ->
+            val end = logicalLineStarts.getOrNull(i + 1) ?: fieldValue.text.length
+            end - logicalLineStarts[i] > 2048
+        }
+    }
+
+    var windowAnchor by remember(documentId) { mutableIntStateOf(0) }
+    var pendingScroll by remember(documentId) { mutableStateOf<Pair<Int, Float>?>(null) }
+    val window = remember(logicalLineStarts, windowAnchor, wordWrap) {
+        EditorWindow.around(fieldValue.text, logicalLineStarts, windowAnchor, wordWrap)
+    }
+    val firstWindowLine = logicalLineStarts.logicalLineAt(window.start)
+    val lastWindowLine = logicalLineStarts.logicalLineAt(window.end)
+    val windowed = window.start > 0 || window.end < fieldValue.text.length
     val visualTransformation = remember(
+        window,
         syntaxBaseCache,
         language,
         editorPrefs.rainbowBrackets,
@@ -262,6 +292,7 @@ fun CodeEditorOverlay(
         selectionMatches,
     ) {
         CachedSyntaxVisualTransformation(
+            window = window,
             baseCache = syntaxBaseCache,
             language = language,
             rainbowBrackets = editorPrefs.rainbowBrackets,
@@ -281,29 +312,14 @@ fun CodeEditorOverlay(
         }
     }
 
-    val logicalLineStarts by remember(fieldValue.text) {
-        derivedStateOf {
-            val txt = fieldValue.text
-            var starts = IntArray(16)
-            var count = 1
-            var newline = txt.indexOf('\n')
-            while (newline >= 0) {
-                if (count == starts.size) starts = starts.copyOf(count * 2)
-                starts[count++] = newline + 1
-                newline = txt.indexOf('\n', newline + 1)
-            }
-            starts.copyOf(count)
-        }
-    }
-
     val displayedLineCount = logicalLineStarts.size
     val realLineNumbers by remember(displayedLineCount, foldedBlocks) {
         derivedStateOf {
-            EditorFoldEngine.computeRealLineNumbers(displayedLineCount, foldedBlocks)
+            if (foldedBlocks.isEmpty()) IntArray(0) else EditorFoldEngine.computeRealLineNumbers(displayedLineCount, foldedBlocks)
         }
     }
-    val totalRealLineCount = remember(realLineNumbers, foldedBlocks) {
-        val lastLine = realLineNumbers.lastOrNull() ?: 1
+    val totalRealLineCount = remember(displayedLineCount, realLineNumbers, foldedBlocks) {
+        val lastLine = realLineNumbers.lastOrNull() ?: displayedLineCount
         val lastHidden = foldedBlocks[displayedLineCount - 1]?.size ?: 0
         lastLine + lastHidden
     }
@@ -457,9 +473,14 @@ fun CodeEditorOverlay(
     }
 
     fun scrollToOffsetExact(offset: Int) {
+        if (offset !in window.start..window.end) {
+            windowAnchor = offset
+            pendingScroll = offset to with(density) { 48.dp.toPx() }
+            return
+        }
         val layout = textLayoutResult ?: return
         if (layout.lineCount <= 0) return
-        val safe = offset.coerceIn(0, layout.layoutInput.text.length)
+        val safe = window.originalToTransformed(offset).coerceAtMost(layout.layoutInput.text.length)
         val rect = runCatching { layout.getCursorRect(safe) }.getOrNull() ?: return
         coroutineScope.launch {
             val targetPx = (rect.top - with(density) { 48.dp.toPx() }).roundToInt().coerceAtLeast(0)
@@ -675,8 +696,45 @@ fun CodeEditorOverlay(
             }
     }
 
+    LaunchedEffect(fieldValue.selection.start, fieldValue.text) {
+        val cursor = fieldValue.selection.start
+        if (cursor !in window.start..window.end && pendingScroll?.first != cursor) {
+            windowAnchor = cursor
+            pendingScroll = cursor to topMarginPx
+        }
+    }
+
+    LaunchedEffect(window, textLayoutResult, bodyHeightPx, windowed, logicalLineStarts, wordWrap) {
+        val layout = textLayoutResult ?: return@LaunchedEffect
+        val rendered = layout.layoutInput.text.text
+        if (rendered.length != window.end - window.start) return@LaunchedEffect
+        if (windowed && !fieldValue.text.regionMatches(window.start, rendered, 0, rendered.length)) {
+            return@LaunchedEffect
+        }
+        pendingScroll?.let { (offset, screenY) ->
+            val rect = layout.getCursorRect(window.originalToTransformed(offset))
+            verticalScroll.dispatchRawDelta(rect.top + topPaddingPx - screenY - verticalScroll.value)
+            pendingScroll = null
+        }
+        if (!windowed) return@LaunchedEffect
+        snapshotFlow { verticalScroll.value }.collect { scroll ->
+            val margin = bodyHeightPx / 2
+            val nearStart = window.start > 0 && scroll < margin
+            val nearEnd = window.end < fieldValue.text.length && scroll + bodyHeightPx + margin >= layout.size.height
+            if (pendingScroll == null && (nearStart || nearEnd)) {
+                val line = layout.getLineForVerticalPosition(scroll - topPaddingPx)
+                val anchor = window.transformedToOriginal(layout.getLineStart(line))
+                val next = EditorWindow.around(fieldValue.text, logicalLineStarts, anchor, wordWrap)
+                if ((nearStart && next.start < window.start) || (nearEnd && next.end > window.end)) {
+                    pendingScroll = anchor to (layout.getLineTop(line) + topPaddingPx - scroll)
+                    windowAnchor = anchor
+                }
+            }
+        }
+    }
+
     LaunchedEffect(fieldValue.selection.start, settledImeOcclusionPx, bottomOverlayHeightPx, editorFocused) {
-        if (!editorFocused) return@LaunchedEffect
+        if (!editorFocused || fieldValue.selection.start !in window.start..window.end) return@LaunchedEffect
 
         delay(16L)
         val layout = textLayoutResult ?: return@LaunchedEffect
@@ -685,7 +743,7 @@ fun CodeEditorOverlay(
         if (viewportH <= 0f) return@LaunchedEffect
         val usableVisibleH = (viewportH - settledImeOcclusionPx - bottomOverlayHeightPx).coerceAtLeast(88f)
 
-        val safePos = fieldValue.selection.start.coerceIn(0, layout.layoutInput.text.length)
+        val safePos = window.originalToTransformed(fieldValue.selection.start).coerceAtMost(layout.layoutInput.text.length)
         val rect = runCatching { layout.getCursorRect(safePos) }.getOrNull() ?: return@LaunchedEffect
         val caretTop = rect.top + topPaddingPx
         val caretBottom = rect.bottom + topPaddingPx
@@ -790,6 +848,7 @@ fun CodeEditorOverlay(
                                     foldedBlocks,
                                     foldableEndLines,
                                     logicalLineStarts,
+                                    window,
                                     textLayoutResult,
                                 ) {
                                     detectTapGestures { tapOffset ->
@@ -800,7 +859,7 @@ fun CodeEditorOverlay(
                                         val tappedVisual = layout.getLineForVerticalPosition(yInText)
                                             .coerceIn(0, layout.lineCount - 1)
                                         val tappedOffset = layout.getLineStart(tappedVisual)
-                                        val tappedLogicalLine = logicalLineStarts.logicalLineAt(tappedOffset)
+                                        val tappedLogicalLine = logicalLineStarts.logicalLineAt(window.transformedToOriginal(tappedOffset))
                                         val isFoldableOrFolded = tappedLogicalLine in foldedBlocks ||
                                             tappedLogicalLine in foldableEndLines
                                         if (editorPrefs.codeFolding && isFoldableOrFolded) {
@@ -824,10 +883,10 @@ fun CodeEditorOverlay(
                             val textLen = layout.layoutInput.text.length
                             val maxVisualLine = layout.lineCount - 1
 
-                            if (activeDisplayedLineIdx in logicalLineStarts.indices) {
-                                val startOff = logicalLineStarts[activeDisplayedLineIdx].coerceIn(0, textLen)
+                            if (activeDisplayedLineIdx in firstWindowLine..lastWindowLine) {
+                                val startOff = (logicalLineStarts[activeDisplayedLineIdx] - window.start).coerceIn(0, textLen)
                                 val endOff = if (activeDisplayedLineIdx + 1 < logicalLineStarts.size) {
-                                    (logicalLineStarts[activeDisplayedLineIdx + 1] - 1).coerceIn(startOff, textLen)
+                                    (logicalLineStarts[activeDisplayedLineIdx + 1] - window.start - 1).coerceIn(startOff, textLen)
                                 } else {
                                     textLen
                                 }
@@ -846,9 +905,10 @@ fun CodeEditorOverlay(
                                 .coerceIn(0, maxVisualLine)
                             val firstOffset = layout.getLineStart(firstVisualLine)
 
-                            val firstNumber = (logicalLineStarts.logicalLineAt(firstOffset) - 1).coerceAtLeast(0)
-                            for (i in firstNumber..logicalLineStarts.lastIndex) {
-                                val startOff = logicalLineStarts[i].coerceIn(0, textLen)
+                            val firstNumber = (logicalLineStarts.logicalLineAt(window.start + firstOffset) - 1).coerceAtLeast(firstWindowLine)
+                            for (i in firstNumber..lastWindowLine) {
+                                if (logicalLineStarts[i] < window.start) continue
+                                val startOff = (logicalLineStarts[i] - window.start).coerceAtMost(textLen)
                                 val vLine = layout.getLineForOffset(startOff).coerceIn(0, maxVisualLine)
                                 val lineTop = layout.getLineTop(vLine) + topPaddingPx
                                 val lineBottom = layout.getLineBottom(vLine) + topPaddingPx
@@ -882,7 +942,7 @@ fun CodeEditorOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .then(
-                                if (!editorPrefs.wordWrap) {
+                                if (!wordWrap) {
                                     Modifier.horizontalScroll(horizontalScroll)
                                 } else {
                                     Modifier
@@ -892,12 +952,12 @@ fun CodeEditorOverlay(
                             .drawBehind {
                                 val layout = textLayoutResult ?: return@drawBehind
                                 if (layout.lineCount <= 0) return@drawBehind
-                                if (activeDisplayedLineIdx !in logicalLineStarts.indices) return@drawBehind
+                                if (activeDisplayedLineIdx !in firstWindowLine..lastWindowLine) return@drawBehind
                                 val textLen = layout.layoutInput.text.length
                                 val maxVisualLine = layout.lineCount - 1
-                                val startOff = logicalLineStarts[activeDisplayedLineIdx].coerceIn(0, textLen)
+                                val startOff = (logicalLineStarts[activeDisplayedLineIdx] - window.start).coerceIn(0, textLen)
                                 val endOff = if (activeDisplayedLineIdx + 1 < logicalLineStarts.size) {
-                                    (logicalLineStarts[activeDisplayedLineIdx + 1] - 1).coerceIn(startOff, textLen)
+                                    (logicalLineStarts[activeDisplayedLineIdx + 1] - window.start - 1).coerceIn(startOff, textLen)
                                 } else {
                                     textLen
                                 }
@@ -918,7 +978,7 @@ fun CodeEditorOverlay(
                             )
                             .padding(
                                 start = 6.dp,
-                                end = if (editorPrefs.wordWrap) 2.dp else 52.dp,
+                                end = if (wordWrap) 2.dp else 52.dp,
                                 top = topPaddingDp,
                                 bottom = scrollPastEndDp,
                             ),
@@ -939,7 +999,7 @@ fun CodeEditorOverlay(
                                 onValueChange = ::applyTextChange,
                                 modifier = Modifier
                                     .then(
-                                        if (editorPrefs.wordWrap) {
+                                        if (wordWrap) {
                                             Modifier
                                                 .fillMaxWidth()
                                                 .defaultMinSize(minHeight = viewportHeightDp)
@@ -952,10 +1012,12 @@ fun CodeEditorOverlay(
                                     )
                                     .drawWithContent {
                                         drawContent()
-                                        if (caretVisible && editorFocused && fieldValue.selection.collapsed) {
+                                        if (caretVisible && editorFocused && fieldValue.selection.collapsed &&
+                                            fieldValue.selection.start in window.start..window.end
+                                        ) {
                                             val layout = textLayoutResult ?: return@drawWithContent
                                             if (layout.lineCount <= 0) return@drawWithContent
-                                            val pos = fieldValue.selection.start.coerceIn(0, layout.layoutInput.text.length)
+                                            val pos = window.originalToTransformed(fieldValue.selection.start).coerceAtMost(layout.layoutInput.text.length)
                                             val rect = runCatching { layout.getCursorRect(pos) }.getOrNull()
                                                 ?: return@drawWithContent
                                             val caretH = (fontSizePx * 1.18f)
@@ -1002,7 +1064,10 @@ fun CodeEditorOverlay(
                     val range = verticalScroll.maxValue
                     if (visible <= 0f || content <= visible || range <= 0) return@Canvas
                     val height = (visible * visible / content).coerceAtLeast(24.dp.toPx()).coerceAtMost(visible)
-                    val top = (visible - height) * (verticalScroll.value.toFloat() / range)
+                    val progress = if (windowed) {
+                        (window.start + (window.end - window.start) * (verticalScroll.value.toFloat() / range)) / fieldValue.text.length
+                    } else verticalScroll.value.toFloat() / range
+                    val top = (visible - height) * progress
                     drawRoundRect(
                         color = EditorColors.TextMuted.copy(alpha = thumbAlpha),
                         topLeft = Offset(0f, top),
@@ -2391,9 +2456,4 @@ private fun CloseCrossIcon(color: Color, modifier: Modifier = Modifier) {
         drawLine(color, Offset(size.width * 0.22f, size.height * 0.22f), Offset(size.width * 0.78f, size.height * 0.78f), stroke, StrokeCap.Round)
         drawLine(color, Offset(size.width * 0.78f, size.height * 0.22f), Offset(size.width * 0.22f, size.height * 0.78f), stroke, StrokeCap.Round)
     }
-}
-
-private fun IntArray.logicalLineAt(offset: Int): Int {
-    val result = binarySearch(offset)
-    return if (result >= 0) result else (-result - 2).coerceAtLeast(0)
 }
