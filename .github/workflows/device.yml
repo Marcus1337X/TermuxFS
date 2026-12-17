@@ -9,6 +9,10 @@ on:
         description: Test Markdown preview only
         type: boolean
         default: false
+      html:
+        description: Test a large inline HTML preview
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -17,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      TEST_HTML: ${{ inputs.html }}
       TEST_PREVIEW: ${{ inputs.preview }}
     steps:
       - uses: actions/checkout@v6

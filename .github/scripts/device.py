@@ -78,6 +78,82 @@ def termux(*args):
     return shell("run-as", "com.termux", *args)
 
 
+def preview_button():
+    buttons = []
+    for node in ET.parse(out / "view.xml").iter("node"):
+        if node.get("clickable") == "true":
+            x, y, r, b = map(int, re.findall(r"\d+", node.get("bounds")))
+            buttons.append(((y + b) // 2, (x + r) // 2))
+    y = max(row for row, col in buttons)
+    x = sorted(col for row, col in buttons if row == y)[1]
+    return x, y
+
+
+def large_html():
+    import base64
+    import json
+    import random
+    import struct
+    import zlib
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    rng = random.Random(42)
+    images = []
+    for _ in range(8):
+        pixels = b"".join(b"\x00" + rng.randbytes(720) for _ in range(240))
+        png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 240, 240, 8, 2, 0, 0, 0))
+        png += chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+        images.append("data:image/png;base64," + base64.b64encode(png).decode())
+    start = """<!doctype html><html><head><meta name="viewport" content="width=device-width"></head>
+<body><h2 id="status">Loading</h2><main></main><script>const images=""" + json.dumps(images) + ";const media='data:video/mp4;base64,"
+    end = """';
+for (const src of images) {
+    const image = new Image();
+    image.width = 84;
+    image.src = src;
+    document.querySelector('main').append(image);
+}
+window.onload = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if ([...document.images].every(i => i.naturalWidth === 240) && media.length > 1400000)
+        document.getElementById('status').textContent = 'Ready ' + Date.now();
+}));
+</script></body></html>"""
+    return (start + "A" * (3370240 - len(start) - len(end)) + end).encode()
+
+
+def html_preview():
+    click("preview.html")
+    sleep(2)
+    find("preview.html")
+    x, y = preview_button()
+    for name in ("open", "refresh"):
+        start = shell(f"date +%s%N; input tap {x} {y}").splitlines()[0]
+        print("Started", name, start, flush=True)
+        for _ in range(6):
+            sleep(1)
+            shell("uiautomator", "dump", "/sdcard/view.xml")
+            xml = shell("cat", "/sdcard/view.xml")
+            match = re.search(r"Ready (\d+)", xml)
+            if match:
+                break
+        snapshot(name)
+        assert match, name
+        if start.isdigit() and len(start) == 19:
+            print(name, "ready ms", int(match[1]) - int(start) // 1000000, flush=True)
+        for node in ET.fromstring(xml).iter("node"):
+            if node.get("text") == "刷新":
+                left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+                x, y = (left + right) // 2, (top + bottom) // 2
+                break
+        else:
+            raise AssertionError("刷新")
+    click("取消")
+    find("preview.html")
+    snapshot("returned")
+
+
 def preview():
     click("preview.md")
     sleep(2)
@@ -90,13 +166,7 @@ def preview():
     shell("input", "swipe", "650", "1500", "650", "1130", "700")
     sleep(2)
     snapshot("before-preview")
-    buttons = []
-    for node in ET.parse(out / "view.xml").iter("node"):
-        if node.get("clickable") == "true":
-            x, y, r, b = map(int, re.findall(r"\d+", node.get("bounds")))
-            buttons.append(((y + b) // 2, (x + r) // 2))
-    y = max(row for row, col in buttons)
-    x = sorted(col for row, col in buttons if row == y)[1]
+    x, y = preview_button()
     shell("input", "tap", str(x), str(y))
     find("取消")
     print(shell("dumpsys", "webviewupdate"), flush=True)
@@ -147,6 +217,10 @@ try:
     adb("install", "termux.apk")
     adb("install", "TermuxFS.apk")
     termux("mkdir", "-p", "files/home/storage", "files/home/work")
+    test_html = getenv("TEST_HTML") == "true"
+    if test_html:
+        run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/preview.html'"],
+            input=large_html(), check=True)
     test_preview = getenv("TEST_PREVIEW") == "true"
     if test_preview:
         run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/preview.md'"],
@@ -162,6 +236,9 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
+    if test_html:
+        html_preview()
+        raise SystemExit(0)
     if test_preview:
         preview()
         raise SystemExit(0)
