@@ -168,6 +168,39 @@ def html_preview():
     snapshot("returned")
 
 
+def media_preview():
+    click("媒体浏览与查看.html")
+    sleep(2)
+    find("媒体浏览与查看.html")
+    snapshot("editor")
+    x, y = preview_button()
+    shell("input", "tap", str(x), str(y))
+    sleep(3)
+    snapshot("gallery")
+    for name in ("gallery", "refreshed"):
+        if name == "refreshed":
+            click("刷新")
+            sleep(3)
+            snapshot(name)
+        shell("uiautomator", "dump", "/sdcard/view.xml")
+        xml = shell("cat", "/sdcard/view.xml")
+        (out / (name + ".xml")).write_text(xml)
+        if "湖畔木屋.jpg" not in xml:
+            click("日志")
+            sleep(1)
+            snapshot("console")
+            raise AssertionError(name)
+    click("湖畔木屋.jpg")
+    sleep(2)
+    snapshot("photo")
+    shell("input", "swipe", "810", "960", "240", "960", "400")
+    sleep(3)
+    snapshot("movie")
+    find("花开延时.mp4")
+    click("取消")
+    snapshot("closed")
+
+
 def preview():
     click("preview.md")
     sleep(2)
@@ -231,6 +264,12 @@ try:
     adb("install", "termux.apk")
     adb("install", "TermuxFS.apk")
     termux("mkdir", "-p", "files/home/storage", "files/home/work")
+    test_media = getenv("TEST_MEDIA") == "true"
+    if test_media:
+        source = Path(".github/scripts/media-preview.html").read_bytes()
+        run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/媒体浏览与查看.html'"],
+            input=source, check=True)
+        assert adb("exec-out", "run-as", "com.termux", "cat", "files/home/媒体浏览与查看.html") == source
     test_html = getenv("TEST_HTML") == "true"
     if test_html:
         run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/preview.html'"],
@@ -250,6 +289,9 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
+    if test_media:
+        media_preview()
+        raise SystemExit(0)
     if test_html:
         html_preview()
         raise SystemExit(0)

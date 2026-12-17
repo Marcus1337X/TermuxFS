@@ -13,6 +13,10 @@ on:
         description: Test a large inline HTML preview
         type: boolean
         default: false
+      media:
+        description: Test the original media gallery HTML
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -21,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      TEST_MEDIA: ${{ inputs.media }}
       TEST_HTML: ${{ inputs.html }}
       TEST_PREVIEW: ${{ inputs.preview }}
     steps:
