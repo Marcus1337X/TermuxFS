@@ -168,6 +168,39 @@ def html_preview():
     snapshot("returned")
 
 
+def isolate_gallery():
+    raw = Path(".github/scripts/media-preview.html").read_text()
+    start = raw.index("<script>const files")
+    end = raw.index("</script>", start)
+    variants = {
+        "static": raw[:start] + raw[end:],
+        "tiny": re.sub(r"base64,[A-Za-z0-9+/=]+", "base64,AA==", raw),
+        "ascii": re.sub(r"[^\x00-\x7F]", "x", raw),
+        "no-render": raw.replace("render();if(wide.matches||", "if(wide.matches||"),
+        "no-svg": re.sub(r"<svg.*?</svg>", "", raw, flags=re.S),
+        "original": raw,
+    }
+    variants["direct-src"] = raw.replace("""src="' + src + '" """.strip().replace(" ", ""), 'data-image="pending"').replace(
+        ".join('')\n}\nconst find", """.join('')
+ list.querySelectorAll('img').forEach((img,i)=>{img.src=rows[i].video?rows[i].cover:rows[i].src})
+}
+const find""")
+    for name, text in variants.items():
+        shell("am", "force-stop", package)
+        run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/probe.html'"],
+            input=text.encode(), check=True)
+        shell("am", "start", "-W", "-n", package + "/com.termux.x.MainActivity")
+        click("probe.html")
+        sleep(2)
+        find("probe.html")
+        x, y = preview_button()
+        shell("input", "tap", str(x), str(y))
+        sleep(5)
+        snapshot(name)
+        (out / (name + ".txt")).write_text(shell("top", "-b", "-n", "1", "-m", "15"))
+        print("Captured", name, len(text), flush=True)
+
+
 def media_preview():
     print(shell("dumpsys", "webviewupdate"), flush=True)
     click("媒体浏览与查看.html")
@@ -290,6 +323,9 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
+    if getenv("ISOLATE") == "true":
+        isolate_gallery()
+        raise SystemExit(0)
     if test_media:
         media_preview()
         raise SystemExit(0)

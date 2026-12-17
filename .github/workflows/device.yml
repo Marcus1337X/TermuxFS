@@ -17,6 +17,10 @@ on:
         description: Test the original media gallery HTML
         type: boolean
         default: false
+      isolate:
+        description: Compare gallery rendering with isolated page features
+        type: boolean
+        default: false
       api:
         description: Android API level
         type: choice
@@ -30,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      ISOLATE: ${{ inputs.isolate }}
       TEST_MEDIA: ${{ inputs.media }}
       TEST_HTML: ${{ inputs.html }}
       TEST_PREVIEW: ${{ inputs.preview }}
