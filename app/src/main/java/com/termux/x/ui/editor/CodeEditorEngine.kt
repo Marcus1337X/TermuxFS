@@ -11,6 +11,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import java.util.Locale
 
 enum class CodeLanguage(val displayName: String) {
@@ -33,26 +34,42 @@ enum class EditorPreviewKind {
     JavaScript,
 }
 
-object EditorSyntaxPalette {
-    val Keyword = Color(0xFFBB9AF7)
-    val StringLiteral = Color(0xFF9ECE6A)
-    val Number = Color(0xFFE0AF68)
-    val Comment = Color(0xFF565F89)
-    val TypeOrTag = Color(0xFFE0AF68)
-    val Property = Color(0xFF7AA2F7)
-    val Punctuation = Color(0xFFA9B1D6)
-    val SearchMatchBg = Color(0x4D7AA2F7)
-    val SearchActiveBg = Color(0xCC7AA2F7)
-    val SearchActiveText = Color(0xFF1A1B26)
-    val SelectionMatchBg = Color(0x337AA2F7)
-    val FoldEllipsisColor = Color(0xFFBB9AF7)
-    val RainbowBrackets = listOf(
-        Color(0xFFE0AF68),
-        Color(0xFFBB9AF7),
-        Color(0xFF7AA2F7),
-        Color(0xFF9ECE6A),
-    )
+class EditorSyntaxPalette(
+    val foreground: Color = EditorColors.TextPrimary,
+    val cursor: Color = EditorColors.AccentBlue,
+    val keyword: Color = EditorColors.AccentPurple,
+    val stringLiteral: Color = Color(0xFF9ECE6A),
+    val number: Color = EditorColors.AccentAmber,
+    val comment: Color = Color(0xFF565F89),
+    val type: Color = EditorColors.AccentAmber,
+    val property: Color = EditorColors.AccentBlue,
+    val function: Color = Color.Unspecified,
+    val accent: Color = EditorColors.DangerAccent,
+    val strong: Color = EditorColors.AccentAmber,
+    val inlineCode: Color = EditorColors.AccentBlue,
+) {
+    val rainbow = listOf(number, keyword, property, stringLiteral)
+    val headings = listOf(accent, strong, stringLiteral, inlineCode, property, keyword)
 }
+
+internal val previewHighlighter = CodeSyntaxHighlighter(EditorSyntaxPalette())
+
+internal val editorHighlighter = CodeSyntaxHighlighter(
+    EditorSyntaxPalette(
+        foreground = Color(0xFFC0CAF5),
+        cursor = Color(0xFFC0CAF5),
+        keyword = Color(0xFFD5A0FF),
+        stringLiteral = Color(0xFF98FF68),
+        number = Color(0xFFFFBF33),
+        comment = Color(0xFF8993A5),
+        type = Color(0xFF20DFC8),
+        property = Color(0xFF70C8FF),
+        function = Color(0xFF64FFDF),
+        accent = Color(0xFFFF738D),
+        strong = Color(0xFFFFDA66),
+        inlineCode = Color(0xFF64FFDF),
+    ),
+)
 
 data class EditorSearchOptions(
     val caseSensitive: Boolean = false,
@@ -194,30 +211,32 @@ private fun keywordLookupFor(language: CodeLanguage): KeywordLookup = when (lang
     else -> EMPTY_KW_LOOKUP
 }
 
-object CodeSyntaxHighlighter {
-    private const val MAX_HIGHLIGHT_CHARS = 120_000
-    private const val COUNT_LIMIT = 999
+private const val MAX_HIGHLIGHT_CHARS = 120_000
+private const val COUNT_LIMIT = 999
 
-    private val STYLE_COMMENT = SpanStyle(color = EditorSyntaxPalette.Comment)
-    private val STYLE_COMMENT_ITALIC = SpanStyle(color = EditorSyntaxPalette.Comment, fontStyle = FontStyle.Italic)
-    private val STYLE_STRING = SpanStyle(color = EditorSyntaxPalette.StringLiteral)
-    private val STYLE_NUMBER = SpanStyle(color = EditorSyntaxPalette.Number)
-    private val STYLE_KEYWORD = SpanStyle(color = EditorSyntaxPalette.Keyword)
-    private val STYLE_KEYWORD_MEDIUM = SpanStyle(color = EditorSyntaxPalette.Keyword, fontWeight = FontWeight.Medium)
-    private val STYLE_KEYWORD_SEMIBOLD = SpanStyle(color = EditorSyntaxPalette.Keyword, fontWeight = FontWeight.SemiBold)
-    private val STYLE_TYPE = SpanStyle(color = EditorSyntaxPalette.TypeOrTag)
-    private val STYLE_TYPE_MEDIUM = SpanStyle(color = EditorSyntaxPalette.TypeOrTag, fontWeight = FontWeight.Medium)
-    private val STYLE_TYPE_SEMIBOLD = SpanStyle(color = EditorSyntaxPalette.TypeOrTag, fontWeight = FontWeight.SemiBold)
-    private val STYLE_PROPERTY = SpanStyle(color = EditorSyntaxPalette.Property)
-    private val STYLE_FOLD = SpanStyle(color = EditorSyntaxPalette.FoldEllipsisColor, fontWeight = FontWeight.Bold)
-    private val STYLE_SELECTION_MATCH = SpanStyle(background = EditorSyntaxPalette.SelectionMatchBg)
-    private val STYLE_SEARCH_MATCH = SpanStyle(background = EditorSyntaxPalette.SearchMatchBg)
+class CodeSyntaxHighlighter(val palette: EditorSyntaxPalette) {
+
+    private val STYLE_COMMENT = SpanStyle(color = palette.comment)
+    private val quote = SpanStyle(color = palette.property, fontStyle = FontStyle.Italic)
+    private val STYLE_STRING = SpanStyle(color = palette.stringLiteral)
+    private val STYLE_NUMBER = SpanStyle(color = palette.number)
+    private val STYLE_KEYWORD = SpanStyle(color = palette.keyword)
+    private val STYLE_KEYWORD_MEDIUM = SpanStyle(color = palette.keyword, fontWeight = FontWeight.Medium)
+    private val headings = palette.headings.map { SpanStyle(color = it, fontWeight = FontWeight.SemiBold) }
+    private val STYLE_TYPE = SpanStyle(color = palette.type)
+    private val STYLE_TYPE_MEDIUM = SpanStyle(color = palette.type, fontWeight = FontWeight.Medium)
+    private val strong = SpanStyle(color = palette.strong, fontWeight = FontWeight.Bold)
+    private val STYLE_PROPERTY = SpanStyle(color = palette.property)
+    private val functionName = SpanStyle(color = palette.function)
+    private val STYLE_FOLD = SpanStyle(color = palette.keyword, fontWeight = FontWeight.Bold)
+    private val STYLE_SELECTION_MATCH = SpanStyle(background = Color(0x337AA2F7))
+    private val STYLE_SEARCH_MATCH = SpanStyle(background = Color(0x4D7AA2F7))
     private val STYLE_SEARCH_ACTIVE = SpanStyle(
-        background = EditorSyntaxPalette.SearchActiveBg,
-        color = EditorSyntaxPalette.SearchActiveText,
+        background = Color(0xCC7AA2F7),
+        color = Color(0xFF1A1B26),
         fontWeight = FontWeight.SemiBold,
     )
-    private val STYLE_RAINBOW: Array<SpanStyle> = EditorSyntaxPalette.RainbowBrackets
+    private val STYLE_RAINBOW: Array<SpanStyle> = palette.rainbow
         .map { SpanStyle(color = it) }
         .toTypedArray()
 
@@ -362,10 +381,7 @@ object CodeSyntaxHighlighter {
                     CodeLanguage.Plain -> {
                         if (rainbowBrackets) applyRainbowBrackets(text, language)
                     }
-                    CodeLanguage.Markdown -> {
-                        highlightMarkdown(text)
-                        if (rainbowBrackets) applyRainbowBrackets(text, language)
-                    }
+                    CodeLanguage.Markdown -> highlightMarkdown(text, rainbowBrackets)
                     CodeLanguage.Html -> {
                         highlightHtml(text)
                         if (rainbowBrackets) applyRainbowBrackets(text, language)
@@ -642,6 +658,8 @@ object CodeSyntaxHighlighter {
                 while (i < len && (text[i].isLetterOrDigit() || text[i] == '_')) i++
                 if (kwLookup.matches(text, start, i)) {
                     addStyle(STYLE_KEYWORD_MEDIUM, start, i)
+                } else if (palette.function != Color.Unspecified && i < len && text[i] == '(') {
+                    addStyle(functionName, start, i)
                 } else if (c.isUpperCase()) {
                     var hasLower = false
                     for (k in start + 1 until i) {
@@ -793,63 +811,95 @@ object CodeSyntaxHighlighter {
         }
     }
 
-    private fun AnnotatedString.Builder.highlightMarkdown(text: String) {
-        val len = text.length
-        var lineStart = 0
-        var inCodeFence = false
+    private val inlineCode = SpanStyle(color = palette.inlineCode)
+    private val emphasis = SpanStyle(color = palette.keyword, fontStyle = FontStyle.Italic)
+    private val strike = SpanStyle(color = palette.comment, textDecoration = TextDecoration.LineThrough)
+    private val link = SpanStyle(color = palette.property, textDecoration = TextDecoration.Underline)
+    private val pendingTask = SpanStyle(color = palette.accent)
+    private val listMarker = Regex("""^(?:[-*+]|\d{1,9}[.)])\s+(\[[ xX]\](?=\s|$))?""")
+    private val inlineToken = Regex(
+        """\\.|`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|(?<!\w)_[^_]+_(?!\w)|~~[^~]+~~|!?\[[^\[\]]*\]\([^()]+\)|\|"""
+    )
 
-        while (lineStart < len) {
-            var lineEnd = text.indexOf('\n', lineStart)
-            if (lineEnd < 0) lineEnd = len
-            var firstNonWs = lineStart
-            while (firstNonWs < lineEnd && text[firstNonWs].isWhitespace()) firstNonWs++
-
-            val isFence = firstNonWs + 2 < lineEnd &&
-                text[firstNonWs] == '`' && text[firstNonWs + 1] == '`' && text[firstNonWs + 2] == '`'
-            if (isFence) {
-                inCodeFence = !inCodeFence
-                addStyle(STYLE_COMMENT, lineStart, lineEnd)
-            } else if (inCodeFence) {
-                addStyle(STYLE_STRING, lineStart, lineEnd)
-            } else if (firstNonWs < lineEnd && text[firstNonWs] == '#') {
-                addStyle(STYLE_KEYWORD_SEMIBOLD, lineStart, lineEnd)
-            } else if (firstNonWs < lineEnd && text[firstNonWs] == '>') {
-                addStyle(STYLE_COMMENT_ITALIC, lineStart, lineEnd)
-            } else {
-
-                if (firstNonWs + 1 < lineEnd &&
-                    (text[firstNonWs] == '-' || text[firstNonWs] == '*') &&
-                    text[firstNonWs + 1] == ' '
-                ) {
-                    addStyle(STYLE_KEYWORD, firstNonWs, firstNonWs + 1)
+    private fun AnnotatedString.Builder.highlightMarkdown(text: String, rainbowBrackets: Boolean) {
+        if (rainbowBrackets) applyRainbowBrackets(text, CodeLanguage.Markdown)
+        var fence = ""
+        var codeStart = 0
+        var codeLanguage = CodeLanguage.Plain
+        var start = 0
+        while (start < text.length) {
+            val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+            val line = text.substring(start, end).trimStart()
+            val offset = end - line.length
+            if (fence.isNotEmpty()) {
+                if (line.startsWith(fence) && line.drop(fence.length).trimEnd().all { it == fence[0] }) {
+                    highlightFence(text, codeStart, start, codeLanguage, rainbowBrackets)
+                    addStyle(STYLE_COMMENT, offset, end)
+                    fence = ""
                 }
+            } else if (line.startsWith("```") || line.startsWith("~~~")) {
+                fence = line.takeWhile { it == line[0] }
+                val hint = line.drop(fence.length).trim().takeWhile { !it.isWhitespace() }
+                codeLanguage = when (hint.lowercase(Locale.ROOT)) {
+                    "kotlin" -> CodeLanguage.Kotlin
+                    "python" -> CodeLanguage.Python
+                    "javascript", "typescript" -> CodeLanguage.JavaScript
+                    "shell" -> CodeLanguage.Shell
+                    else -> CodeLanguageDetector.detect("a.$hint")
+                }
+                codeStart = end + 1
+                addStyle(STYLE_COMMENT, offset, end)
+                if (hint.isNotEmpty()) addStyle(STYLE_TYPE, offset + fence.length, end)
+            } else if (line.isNotEmpty()) {
+                highlightMarkdownLine(line, offset)
+            }
+            start = end + 1
+        }
+        if (fence.isNotEmpty()) highlightFence(text, codeStart, text.length, codeLanguage, rainbowBrackets)
+    }
 
-                var j = firstNonWs
-                while (j < lineEnd) {
-                    when {
-                        text[j] == '`' -> {
-                            val close = text.indexOf('`', j + 1)
-                            if (close in (j + 1) until lineEnd) {
-                                addStyle(STYLE_NUMBER, j, close + 1)
-                                j = close + 1
-                            } else {
-                                j++
-                            }
-                        }
-                        j + 1 < lineEnd && text[j] == '*' && text[j + 1] == '*' -> {
-                            val close = text.indexOf("**", j + 2)
-                            if (close in (j + 2) until lineEnd) {
-                                addStyle(STYLE_TYPE_SEMIBOLD, j, close + 2)
-                                j = close + 2
-                            } else {
-                                j += 2
-                            }
-                        }
-                        else -> j++
-                    }
+    private fun AnnotatedString.Builder.highlightFence(
+        text: String, start: Int, end: Int, language: CodeLanguage, rainbowBrackets: Boolean,
+    ) {
+        if (start >= end) return
+        if (language == CodeLanguage.Plain || language == CodeLanguage.Markdown) {
+            addStyle(STYLE_STRING, start, end)
+            return
+        }
+        val block = highlightBase(text.substring(start, end), language, rainbowBrackets)
+        for (span in block.spanStyles) addStyle(span.item, start + span.start, start + span.end)
+    }
+
+    private fun AnnotatedString.Builder.highlightMarkdownLine(line: String, offset: Int) {
+        val level = line.takeWhile { it == '#' }.length
+        if (level in 1..6 && (level == line.length || line[level].isWhitespace())) {
+            addStyle(headings[level - 1], offset, offset + line.length)
+        } else if (line.startsWith('>')) {
+            addStyle(quote, offset, offset + line.length)
+        }
+        val marker = listMarker.find(line)
+        if (marker != null) {
+            addStyle(STYLE_NUMBER, offset, offset + marker.value.takeWhile { !it.isWhitespace() }.length)
+            marker.groups[1]?.let { task ->
+                val style = if (task.value[1] == ' ') pendingTask else STYLE_STRING
+                addStyle(style, offset + task.range.first, offset + task.range.last + 1)
+            }
+        }
+        for (token in inlineToken.findAll(line, marker?.value?.length ?: 0)) {
+            val start = offset + token.range.first
+            val end = offset + token.range.last + 1
+            val value = token.value
+            when (value[0]) {
+                '`' -> addStyle(inlineCode, start, end)
+                '*', '_' -> addStyle(if (value[1] == value[0]) strong else emphasis, start, end)
+                '~' -> addStyle(strike, start, end)
+                '|' -> addStyle(STYLE_TYPE, start, end)
+                '[', '!' -> {
+                    val url = start + value.indexOf("](") + 2
+                    addStyle(STYLE_KEYWORD, start, end)
+                    addStyle(link, url, end - 1)
                 }
             }
-            lineStart = lineEnd + 1
         }
     }
 }
@@ -869,7 +919,7 @@ class SyntaxHighlightBaseCache {
         if (cached != null && lastText == text && lastLanguage == language && lastRainbow == rainbowBrackets) {
             return cached
         }
-        return CodeSyntaxHighlighter.highlightBase(
+        return editorHighlighter.highlightBase(
             text = text,
             language = language,
             rainbowBrackets = rainbowBrackets,
@@ -904,7 +954,7 @@ class CachedSyntaxVisualTransformation(
             language = language,
             rainbowBrackets = rainbowBrackets,
         )
-        val decorated = CodeSyntaxHighlighter.overlayDecorations(
+        val decorated = editorHighlighter.overlayDecorations(
             base = base,
             searchMatches = searchMatches,
             activeMatchIndex = activeMatchIndex,
@@ -1616,7 +1666,7 @@ fun buildMarkdownInlineText(raw: String): AnnotatedString = buildAnnotatedString
                 if (close > i + 1) {
                     pushStyle(
                         SpanStyle(
-                            color = EditorSyntaxPalette.Number,
+                            color = previewHighlighter.palette.number,
                             background = EditorColors.SurfaceContainer,
                         ),
                     )

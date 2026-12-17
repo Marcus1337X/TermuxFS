@@ -225,7 +225,7 @@ internal fun FileToolScreen(
 
     fun navigateToRoot() {
         resetSearchState()
-        if (sectionPath.isNotEmpty()) onSectionPathChange(emptyList())
+        onSectionPathChange(emptyList())
     }
 
     fun navigateUp() {
@@ -560,9 +560,12 @@ internal fun FileToolScreen(
         }
 
         if (!isSelectionMode) {
+            val activeTab = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files
             WorkspaceDock(
-                active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
-                onSelect = onSelectSubTool,
+                active = activeTab,
+                onSelect = { next ->
+                    if (next == activeTab) navigateToRoot() else onSelectSubTool(next)
+                },
                 onCreate = { onRequestCreateEntry(isProjectRoot) },
                 onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
                 left = if (isProjectRoot) null else { button ->

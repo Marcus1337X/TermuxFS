@@ -13,6 +13,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -128,13 +129,14 @@ import com.termux.x.ui.components.FileActionToastPill
 import com.termux.x.ui.components.SheetDualActionButtons
 import com.termux.x.ui.components.SheetSingleActionButton
 import com.termux.x.ui.components.SheetTitleHeader
-import com.termux.x.ui.components.tactileSurface
 import com.termux.x.ui.model.EditorPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.io.ByteArrayInputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -231,7 +233,7 @@ fun CodeEditorOverlay(
             if (!showSearchBar || searchQuery.isEmpty()) {
                 emptyList()
             } else {
-                CodeSyntaxHighlighter.findMatches(fieldValue.text, searchQuery, searchOptions)
+                editorHighlighter.findMatches(fieldValue.text, searchQuery, searchOptions)
             }
         }
     }
@@ -243,7 +245,7 @@ fun CodeEditorOverlay(
 
     val selectionMatches by remember(fieldValue.text, fieldValue.selection) {
         derivedStateOf {
-            CodeSyntaxHighlighter.findSelectionMatches(fieldValue.text, fieldValue.selection)
+            editorHighlighter.findSelectionMatches(fieldValue.text, fieldValue.selection)
         }
     }
 
@@ -498,7 +500,7 @@ fun CodeEditorOverlay(
         if (searchMatches.isEmpty() || safeActiveMatchIndex !in searchMatches.indices) return
         if (foldedBlocks.isNotEmpty()) expandAllFoldsKeepingCursor()
         val range = searchMatches[safeActiveMatchIndex]
-        val (updated, nextCursor) = CodeSyntaxHighlighter.replaceMatchAt(
+        val (updated, nextCursor) = editorHighlighter.replaceMatchAt(
             text = fieldValue.text,
             range = range,
             replacement = replaceQuery,
@@ -516,7 +518,7 @@ fun CodeEditorOverlay(
         if (searchMatches.isEmpty()) return
         if (foldedBlocks.isNotEmpty()) expandAllFoldsKeepingCursor()
         val count = searchMatches.size
-        val updated = CodeSyntaxHighlighter.replaceAllMatches(
+        val updated = editorHighlighter.replaceAllMatches(
             text = fieldValue.text,
             matches = searchMatches,
             replacement = replaceQuery,
@@ -568,8 +570,13 @@ fun CodeEditorOverlay(
     }
 
     val context = LocalContext.current
-    val gutterTypeface = remember(context) {
-        android.graphics.Typeface.MONOSPACE
+    var gutterTypeface by remember { mutableStateOf(EditorFont.cached ?: AndroidTypeface.MONOSPACE) }
+    LaunchedEffect(context) {
+        try {
+            gutterTypeface = withContext(Dispatchers.IO) { EditorFont.load(context) }
+        } catch (e: IOException) {
+            showToast("字体加载失败，已使用系统字体")
+        }
     }
     val editorFontFamily = remember(gutterTypeface) {
         FontFamily(gutterTypeface)
@@ -582,7 +589,7 @@ fun CodeEditorOverlay(
 
     val editorTextStyle = remember(editorFontFamily, fontSizeSp, lineHeightSp) {
         TextStyle(
-            color = EditorColors.TextPrimary,
+            color = editorHighlighter.palette.foreground,
             fontFamily = editorFontFamily,
             fontSize = fontSizeSp,
             lineHeight = lineHeightSp,
@@ -707,7 +714,6 @@ fun CodeEditorOverlay(
                 currentCol = activeColumnNumber,
                 totalLines = totalRealLineCount,
                 isDirty = isDirty,
-                onBackClick = ::requestClose,
             )
 
             Box(
@@ -912,15 +918,6 @@ fun CodeEditorOverlay(
                                 bottom = scrollPastEndDp,
                             ),
                     ) {
-                        if (fieldValue.text.isEmpty()) {
-                            Text(
-                                text = "输入内容",
-                                style = editorTextStyle.copy(
-                                    color = EditorColors.TextMuted,
-                                ),
-                            )
-                        }
-
                         val selectionColors = remember(fieldValue.selection.collapsed) {
                             TextSelectionColors(
                                 handleColor = if (fieldValue.selection.collapsed) {
@@ -961,7 +958,7 @@ fun CodeEditorOverlay(
                                                 .coerceAtLeast(1f)
                                             val caretTop = rect.top + (rect.height - caretH) * 0.5f
                                             drawRect(
-                                                color = EditorColors.AccentBlue,
+                                                color = editorHighlighter.palette.cursor,
                                                 topLeft = Offset(rect.left, caretTop),
                                                 size = Size(1.4.dp.toPx(), caretH),
                                             )
@@ -985,6 +982,28 @@ fun CodeEditorOverlay(
                             )
                         }
                     }
+                }
+
+                val scrolling = verticalScroll.isScrollInProgress
+                val thumbAlpha by animateFloatAsState(
+                    targetValue = if (scrolling) 0.72f else 0f,
+                    animationSpec = if (scrolling) tween(60) else tween(280, delayMillis = 450),
+                    label = "编辑器滚动条",
+                )
+                Canvas(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight()) {
+                    if (thumbAlpha <= 0f) return@Canvas
+                    val visible = size.height - settledImeOcclusionPx - bottomOverlayHeightPx
+                    val content = (textLayoutResult?.size?.height ?: return@Canvas) + topPaddingPx
+                    val range = verticalScroll.maxValue
+                    if (visible <= 0f || content <= visible || range <= 0) return@Canvas
+                    val height = (visible * visible / content).coerceAtLeast(24.dp.toPx()).coerceAtMost(visible)
+                    val top = (visible - height) * (verticalScroll.value.toFloat() / range)
+                    drawRoundRect(
+                        color = EditorColors.TextMuted.copy(alpha = thumbAlpha),
+                        topLeft = Offset(0f, top),
+                        size = Size(size.width, height),
+                        cornerRadius = CornerRadius(size.width / 2),
+                    )
                 }
             }
         }
@@ -1191,10 +1210,7 @@ private fun EditorTopHeader(
     currentCol: Int,
     totalLines: Int,
     isDirty: Boolean,
-    onBackClick: () -> Unit,
 ) {
-    val backInteraction = remember { MutableInteractionSource() }
-
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -1203,21 +1219,6 @@ private fun EditorTopHeader(
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .tactileSurface(CircleShape, EditorColors.SurfaceContainer, elevation = 3.dp)
-                    .clickable(backInteraction, null, onClick = onBackClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                BackArrowIcon(
-                    color = EditorColors.TextPrimary,
-                    modifier = Modifier.size(17.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -2261,7 +2262,7 @@ private fun EditorPreviewOverlay(
                             items(consoleLogs) { entry ->
                                 val levelColor = when (entry.level) {
                                     "error" -> EditorColors.DangerAccent
-                                    "warn" -> EditorSyntaxPalette.StringLiteral
+                                    "warn" -> previewHighlighter.palette.stringLiteral
                                     else -> EditorColors.TextPrimary
                                 }
                                 Text(
@@ -2370,7 +2371,7 @@ private fun MarkdownBlockView(block: MarkdownBlock) {
         }
         is MarkdownBlock.CodeBlock -> {
             val highlighted = remember(block.code, block.language) {
-                CodeSyntaxHighlighter.highlight(block.code, block.language)
+                previewHighlighter.highlight(block.code, block.language)
             }
             Column(
                 modifier = Modifier

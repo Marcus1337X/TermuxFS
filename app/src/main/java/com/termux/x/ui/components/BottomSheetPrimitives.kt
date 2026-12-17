@@ -338,6 +338,7 @@ internal fun WorkspaceDialogActions(
     cancelEnabled: Boolean = true,
     confirmEnabled: Boolean = true,
     isDanger: Boolean = false,
+    cancelLabel: String = "取消",
 ) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -350,12 +351,12 @@ internal fun WorkspaceDialogActions(
                 containerColor = if (isDanger) colors.error.copy(alpha = 0.12f) else colors.surfaceContainerHighest,
                 contentColor = if (isDanger) colors.error else colors.onSurface,
             ),
-        ) { Text(if (isDanger) confirmLabel else "取消") }
+        ) { Text(if (isDanger) confirmLabel else cancelLabel) }
         Button(
             onClick = if (isDanger) onCancel else onConfirm,
             modifier = Modifier.weight(3f).heightIn(min = UnifiedSheetTokens.ActionButtonHeight),
             enabled = if (isDanger) cancelEnabled else confirmEnabled,
             shape = CircleShape,
-        ) { Text(if (isDanger) "取消" else confirmLabel) }
+        ) { Text(if (isDanger) cancelLabel else confirmLabel) }
     }
 }

@@ -24,9 +24,11 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.termux.x.ui.components.*
 import com.termux.x.ui.editor.CodeEditorOverlay
+import com.termux.x.ui.editor.EditorColors
 import com.termux.x.ui.model.*
 import com.termux.x.ui.theme.*
 import kotlinx.coroutines.*
@@ -39,8 +41,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TermuxFSTheme {
-                Box(Modifier.fillMaxSize().background(AppColors.Surface).systemBarsPadding().displayCutoutPadding()) {
-                    Workspace()
+                var document by remember { mutableStateOf<Document?>(null) }
+                Box(Modifier.fillMaxSize().background(AppColors.Surface)) {
+                    Box(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
+                        Workspace(document) { document = it }
+                    }
+                    if (document != null) {
+                        Spacer(
+                            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                                .background(EditorColors.SurfaceContainer)
+                        )
+                        DisposableEffect(window) {
+                            val controller = WindowCompat.getInsetsController(window, window.decorView)
+                            val previous = controller.isAppearanceLightStatusBars
+                            controller.isAppearanceLightStatusBars = false
+                            onDispose { controller.isAppearanceLightStatusBars = previous }
+                        }
+                    }
                 }
             }
         }
@@ -66,7 +83,7 @@ private data class Document(val path: List<String>, val text: String)
 private enum class Panel { New, Groups, Assign, Rename, Delete, Properties, Copy, Move, Archive, ArchiveTarget }
 
 @Composable
-private fun Workspace() {
+private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val prefs = remember { context.getSharedPreferences("workspace", 0) }
@@ -132,7 +149,6 @@ private fun Workspace() {
     var entries by remember(path, editing) { mutableStateOf(emptyList<FileNode>()) }
     var loading by remember(path) { mutableStateOf(true) }
     var failure by remember(path) { mutableStateOf<String?>(null) }
-    var document by remember { mutableStateOf<Document?>(null) }
     var settings by remember { mutableStateOf(prefs.editorSettings()) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var archiveOutput by remember { mutableStateOf("") }
@@ -190,10 +206,6 @@ private fun Workspace() {
         }
     }
 
-    fun switchTab(next: ToolsSubTool) {
-        if (next == tab) paths[section] = emptyList()
-        tab = next
-    }
     fun switchRoot() {
         if (systemRoot) {
             systemRoot = false
@@ -205,7 +217,7 @@ private fun Workspace() {
     }
     fun open(file: List<String>) {
         var text = ""
-        runIo({ document = Document(file, text) }) { text = storage.read(file) }
+        runIo({ onDocumentChange(Document(file, text)) }) { text = storage.read(file) }
     }
     fun action(next: Panel, parent: List<String>, nodes: List<FileNode>) {
         source = parent
@@ -249,7 +261,7 @@ private fun Workspace() {
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     if (editing) {
         NotesToolScreen(
-            state, selected, { selected = it }, ::switchTab, ::order, {},
+            state, selected, { selected = it }, { tab = it }, ::order, {},
             { notes, q -> storage.searchContent(notes, q) { message("$it 个文件无法搜索正文") } },
             { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
@@ -263,7 +275,7 @@ private fun Workspace() {
             section, revision, entries, loading, failure, storage::search, relative, sort, filter, selected,
             ::switchRoot, { paths[section] = it },
             { paths[section] = if (section == FileToolSection.Directory) it else it.drop(1) },
-            {}, ::order, { filter = it }, { selected = it }, ::switchTab,
+            {}, ::order, { filter = it }, { selected = it }, { tab = it },
             { parent, node -> open(parent + node.name) }, { panel = Panel.New },
             { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp,
             listModifier = listModifier,
@@ -285,7 +297,7 @@ private fun Workspace() {
                 val file = notesRoot + name
                 runIo({
                     library.assign(listOf(name), group)
-                    document = Document(file, "")
+                    onDocumentChange(Document(file, ""))
                 }) { storage.create(file, false) }
             }
         } else CreateFileEntryModal(path == projectsRoot, names, {}, dismiss) { name, type ->
@@ -372,7 +384,7 @@ private fun Workspace() {
         CodeEditorOverlay(file.path.joinToString("/"), file.path.last(), file.text, settings,
             { settings = it; prefs.saveEditor(it) }, {}, {},
             { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
-            { document = null; revision++ })
+            { onDocumentChange(null); revision++ })
     }
 }
 

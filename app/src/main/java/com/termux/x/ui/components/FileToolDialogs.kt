@@ -263,7 +263,6 @@ fun FileRenameDialog(
 fun FilePropertiesSheet(
     node: FileNode,
     absolutePath: String,
-    onCopyPath: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val clipboardManager = LocalClipboardManager.current
@@ -287,10 +286,6 @@ fun FilePropertiesSheet(
     }
     val offsetY = remember { Animatable(with(density) { unifiedHeight.toPx() }) }
     var isClosing by remember { mutableStateOf(false) }
-
-    val sizeDisplay = remember(node.id, node.knownChildCount, node.childrenUnlisted, node.sizeBytes, node.sizeText) {
-        node.displaySize
-    }
 
     LaunchedEffect(Unit) {
         offsetY.animateTo(0f, tween(200))
@@ -451,8 +446,10 @@ fun FilePropertiesSheet(
             ) {
                 PropertyKeyValueRow("类型", node.typeLabel)
                 PropertyDivider()
-                PropertyKeyValueRow(if (node.isDirectory) "包含" else "大小", sizeDisplay)
-                PropertyDivider()
+                if (!node.isDirectory) {
+                    PropertyKeyValueRow("大小", node.displaySize)
+                    PropertyDivider()
+                }
                 val modifiedTime = remember(node.modifiedAtMs, node.modifiedTime) { node.fullModifiedTime }
                 PropertyKeyValueRow("修改时间", modifiedTime)
                 PropertyDivider()
@@ -469,78 +466,34 @@ fun FilePropertiesSheet(
                     ),
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(UnifiedSheetTokens.CardShape)
-                        .background(UnifiedSheetTokens.InnerCardBg)
-                        .border(1.dp, UnifiedSheetTokens.SubtleBorder, UnifiedSheetTokens.CardShape)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    SelectionContainer {
-                        Text(
-                            text = absolutePath,
-                            style = TextStyle(
-                                color = AppColors.OnSurface,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                lineHeight = 19.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
+                SelectionContainer {
+                    Text(
+                        text = absolutePath,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        val copyBtnShape = remember { RoundedCornerShape(9.dp) }
-                        val copyInteraction = remember { MutableInteractionSource() }
-                        val accent = if (showCopiedHint) {
-                            AppColors.Primary
-                        } else {
-                            AppColors.Primary
-                        }
-                        Row(
-                            modifier = Modifier
-                                .height(30.dp)
-                                .clip(copyBtnShape)
-                                .background(accent.copy(alpha = 0.14f))
-                                .border(0.85.dp, accent.copy(alpha = 0.65f), copyBtnShape)
-                                .clickable(copyInteraction, null) {
-                                    clipboardManager.setText(AnnotatedString(absolutePath))
-                                    pathCopiedVersion++
-                                    onCopyPath()
-                                }
-                                .padding(horizontal = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            OpCopyIcon(
-                                color = accent,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = if (showCopiedHint) "已复制" else "复制",
-                                style = TextStyle(
-                                    color = accent,
-                                    fontFamily = AppColors.UiFontFamily,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                ),
-                            )
-                        }
-                    }
+                        style = TextStyle(
+                            color = AppColors.OnSurface,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.StartEllipsis,
+                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            SheetSingleActionButton(
-                label = "关闭",
-                onClick = { animateDismiss() },
+            WorkspaceDialogActions(
+                cancelLabel = if (showCopiedHint) "已复制" else "复制路径",
+                confirmLabel = "关闭",
+                onCancel = {
+                    clipboardManager.setText(AnnotatedString(absolutePath))
+                    pathCopiedVersion++
+                },
+                onConfirm = { animateDismiss() },
             )
         }
     }

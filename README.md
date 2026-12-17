@@ -1,6 +1,6 @@
 # TermuxFS
 
-Android 12 及以上的 Termux 文件管理器与文本编辑器。文件、项目和编辑列表采用 Windows 11 资源管理器风格，明暗模式跟随系统。文本编辑器固定使用 Tokyo Night 暗色主题。文件浏览、分组和编辑器源自 [Termux-X-Dev](https://github.com/Marcus1337X/Termux-X-Dev/tree/6205638f6dc7ba3f746ee26d14e8457d42d9bf04)。
+Android 12 及以上的 Termux 文件管理器与文本编辑器。文件、项目和编辑列表采用 Windows 11 资源管理器风格，明暗模式跟随系统。文本编辑器使用 Tokyo Night 暗色背景和 Obsidian Vivid 语法配色。文件浏览、分组和编辑器源自 [Termux-X-Dev](https://github.com/Marcus1337X/Termux-X-Dev/tree/6205638f6dc7ba3f746ee26d14e8457d42d9bf04)。
 
 ## 首次使用
 
@@ -24,6 +24,8 @@ Android 12 及以上的 Termux 文件管理器与文本编辑器。文件、项�
 此功能使用 [Termux RUN_COMMAND](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent)。在 Termux 的 `~/.termux/termux.properties` 中设置 `allow-external-apps=true`，首次点击时授予 TermuxFS 运行命令权限。此权限允许应用以 Termux 身份执行命令，请仅授予可信应用。TermuxFS 启动默认登录程序，将项目的真实路径作为工作目录传入。
 
 界面图标采用 [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons)，遵循 [MIT 许可](app/src/main/assets/licenses/fluent-system-icons.txt)。
+
+编辑器内置 [Maple Mono NF CN SemiBold](https://github.com/subframe7536/maple-font) 7.900 完整字体，遵循 [SIL Open Font License 1.1](app/src/main/assets/licenses/maple-mono.txt)。首次打开编辑器时解压到应用缓存，约占 19.7 MiB。
 
 ## 云端构建
 
