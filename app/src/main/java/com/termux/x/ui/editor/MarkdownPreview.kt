@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.termux.x.Storage
+import com.termux.x.ui.components.PressHighlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +44,8 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import kotlin.math.roundToInt
 
+private val previewPress = PressHighlight(EditorColors.TextPrimary)
+private val linkStyles = TextLinkStyles(pressedStyle = SpanStyle(background = EditorColors.AccentBlue.copy(alpha = 0.28f)))
 private val strong = Color(0xFFE2E6F3)
 private val line = Color(0xFF343B58)
 private val codeGreen = Color(0xFF9ECE6A)
@@ -65,89 +68,90 @@ private val LazyListState.progress: Float
     }
 
 @Composable
-internal fun MarkdownPreview(content: String, storage: Storage, path: List<String>, font: FontFamily, dirty: Boolean, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val history = remember(path) { mutableStateListOf(Page(path)) }
-    val page = history.last()
-    val scroll = page.scroll
-    val scope = rememberCoroutineScope()
-    val progress by remember(page) { derivedStateOf { (scroll.progress * 100).roundToInt() } }
-    val emoji = remember { lazy {
-        context.assets.open("emoji.txt").bufferedReader().useLines { lines ->
-            lines.associate { it.substringBefore(' ') to it.substringAfter(' ') }
-        }
-    } }
-    val directory = page.path.dropLast(1)
-    var document by remember(page) { mutableStateOf<MarkdownDocument?>(null) }
-    var error by remember(page) { mutableStateOf<String?>(null) }
-    fun jump(doc: MarkdownDocument, id: String) {
-        val target = if (id.isBlank()) 0 else doc.anchors[id] ?: doc.anchors[id.lowercase()]
-        if (target == null) Toast.makeText(context, "未找到位置", Toast.LENGTH_SHORT).show()
-        else scope.launch { scroll.scrollToItem(target) }
-    }
-    LaunchedEffect(page, content) {
-        try {
-            val doc = withContext(Dispatchers.IO) {
-                parseMarkdown(if (page.path == path) content else storage.read(page.path), emoji.value)
+internal fun MarkdownPreview(content: String, storage: Storage, path: List<String>, font: FontFamily, dirty: Boolean, onClose: () -> Unit) =
+    CompositionLocalProvider(LocalIndication provides previewPress) {
+        val context = LocalContext.current
+        val history = remember(path) { mutableStateListOf(Page(path)) }
+        val page = history.last()
+        val scroll = page.scroll
+        val scope = rememberCoroutineScope()
+        val progress by remember(page) { derivedStateOf { (scroll.progress * 100).roundToInt() } }
+        val emoji = remember { lazy {
+            context.assets.open("emoji.txt").bufferedReader().useLines { lines ->
+                lines.associate { it.substringBefore(' ') to it.substringAfter(' ') }
             }
-            document = doc
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = e.message ?: "无法预览"
+        } }
+        val directory = page.path.dropLast(1)
+        var document by remember(page) { mutableStateOf<MarkdownDocument?>(null) }
+        var error by remember(page) { mutableStateOf<String?>(null) }
+        fun jump(doc: MarkdownDocument, id: String) {
+            val target = if (id.isBlank()) 0 else doc.anchors[id] ?: doc.anchors[id.lowercase()]
+            if (target == null) Toast.makeText(context, "未找到位置", Toast.LENGTH_SHORT).show()
+            else scope.launch { scroll.scrollToItem(target) }
         }
-    }
-    BackHandler { if (history.size > 1) history.removeAt(history.lastIndex) else onClose() }
-    Column(Modifier.fillMaxSize().background(EditorColors.SurfaceContainer).statusBarsPadding().navigationBarsPadding()) {
-        EditorTopHeader(page.path.last(), 0, 0, 0, dirty && page.path == path, "阅读进度 $progress%")
-        Box(Modifier.weight(1f).fillMaxWidth().background(EditorColors.Background)) {
-            val doc = document
-            if (doc == null) {
-                Text(error ?: "加载中…", Modifier.align(Alignment.Center).padding(20.dp), color = EditorColors.TextMuted)
-            } else {
-                LaunchedEffect(doc) {
-                    if (scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0) {
-                        page.fragment?.let { jump(doc, it) }
-                    }
+        LaunchedEffect(page, content) {
+            try {
+                val doc = withContext(Dispatchers.IO) {
+                    parseMarkdown(if (page.path == path) content else storage.read(page.path), emoji.value)
                 }
-                val reader = remember(doc) {
-                    Reader(storage, directory, doc) { href ->
-                        if (href.startsWith('#')) jump(doc, Uri.decode(href.drop(1)))
-                        else if (!openMarkdownLink(context, href, directory) { target, anchor ->
-                            if (target == page.path) jump(doc, anchor.orEmpty())
-                            else if (CodeLanguageDetector.previewKind(target.last()) == EditorPreviewKind.Markdown) {
-                                history.add(Page(target, anchor))
-                            } else Toast.makeText(context, "仅支持 Markdown 文档", Toast.LENGTH_SHORT).show()
-                        }) Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                ProvideTextStyle(TextStyle(fontFamily = font, fontSize = 16.sp, lineHeight = 26.sp, color = EditorColors.TextSecondary)) {
-                    LazyColumn(
-                        state = scroll, modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(doc.blocks) { block -> reader.Block(block) }
-                    }
-                }
-                val alpha by animateFloatAsState(if (scroll.isScrollInProgress) 0.72f else 0f,
-                    if (scroll.isScrollInProgress) tween(60) else tween(280, delayMillis = 450), label = "阅读滚动条")
-                Canvas(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight()) {
-                    if (alpha == 0f || (!scroll.canScrollBackward && !scroll.canScrollForward)) return@Canvas
-                    val info = scroll.layoutInfo
-                    val total = info.visibleItemsInfo.sumOf { it.size.toLong() }.toFloat() /
-                        info.visibleItemsInfo.size.coerceAtLeast(1) * info.totalItemsCount
-                    val h = (size.height * size.height / total.coerceAtLeast(1f)).coerceAtLeast(24.dp.toPx()).coerceAtMost(size.height)
-                    drawRoundRect(EditorColors.TextMuted.copy(alpha = alpha), Offset(0f, (size.height - h) * scroll.progress), Size(size.width, h))
-                }
+                document = doc
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "无法预览"
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.SurfaceBorder.copy(alpha = 0.72f)))
-        Box(Modifier.fillMaxWidth().height(40.dp).clickable(role = Role.Button, onClick = onClose), contentAlignment = Alignment.Center) {
-            Text("取消预览", color = EditorColors.TextPrimary, fontFamily = EditorColors.UiFontFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        BackHandler { if (history.size > 1) history.removeAt(history.lastIndex) else onClose() }
+        Column(Modifier.fillMaxSize().background(EditorColors.SurfaceContainer).statusBarsPadding().navigationBarsPadding()) {
+            EditorTopHeader(page.path.last(), 0, 0, 0, dirty && page.path == path, "阅读进度 $progress%")
+            Box(Modifier.weight(1f).fillMaxWidth().background(EditorColors.Background)) {
+                val doc = document
+                if (doc == null) {
+                    Text(error ?: "加载中…", Modifier.align(Alignment.Center).padding(20.dp), color = EditorColors.TextMuted)
+                } else {
+                    LaunchedEffect(doc) {
+                        if (scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0) {
+                            page.fragment?.let { jump(doc, it) }
+                        }
+                    }
+                    val reader = remember(doc) {
+                        Reader(storage, directory, doc) { href ->
+                            if (href.startsWith('#')) jump(doc, Uri.decode(href.drop(1)))
+                            else if (!openMarkdownLink(context, href, directory) { target, anchor ->
+                                if (target == page.path) jump(doc, anchor.orEmpty())
+                                else if (CodeLanguageDetector.previewKind(target.last()) == EditorPreviewKind.Markdown) {
+                                    history.add(Page(target, anchor))
+                                } else Toast.makeText(context, "仅支持 Markdown 文档", Toast.LENGTH_SHORT).show()
+                            }) Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    ProvideTextStyle(TextStyle(fontFamily = font, fontSize = 16.sp, lineHeight = 26.sp, color = EditorColors.TextSecondary)) {
+                        LazyColumn(
+                            state = scroll, modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(doc.blocks) { block -> reader.Block(block) }
+                        }
+                    }
+                    val alpha by animateFloatAsState(if (scroll.isScrollInProgress) 0.72f else 0f,
+                        if (scroll.isScrollInProgress) tween(60) else tween(280, delayMillis = 450), label = "阅读滚动条")
+                    Canvas(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight()) {
+                        if (alpha == 0f || (!scroll.canScrollBackward && !scroll.canScrollForward)) return@Canvas
+                        val info = scroll.layoutInfo
+                        val total = info.visibleItemsInfo.sumOf { it.size.toLong() }.toFloat() /
+                            info.visibleItemsInfo.size.coerceAtLeast(1) * info.totalItemsCount
+                        val h = (size.height * size.height / total.coerceAtLeast(1f)).coerceAtLeast(24.dp.toPx()).coerceAtMost(size.height)
+                        drawRoundRect(EditorColors.TextMuted.copy(alpha = alpha), Offset(0f, (size.height - h) * scroll.progress), Size(size.width, h))
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.SurfaceBorder.copy(alpha = 0.72f)))
+            Box(Modifier.fillMaxWidth().height(40.dp).clickable(role = Role.Button, onClick = onClose), contentAlignment = Alignment.Center) {
+                Text("取消预览", color = EditorColors.TextPrimary, fontFamily = EditorColors.UiFontFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
         }
     }
-}
 
 private class Reader(val storage: Storage, val directory: List<String>, val doc: MarkdownDocument, val open: (String) -> Unit) {
     private fun AnnotatedString.Builder.inline(node: Node, depth: Int = 0) {
@@ -176,7 +180,7 @@ private class Reader(val storage: Storage, val directory: List<String>, val doc:
             "a" -> {
                 val href = node.attr("href")
                 if (href.isBlank()) return
-                addLink(LinkAnnotation.Clickable(href) { open(href) }, start, length)
+                addLink(LinkAnnotation.Clickable(href, linkStyles) { open(href) }, start, length)
                 SpanStyle(color = EditorColors.AccentBlue)
             }
             else -> return

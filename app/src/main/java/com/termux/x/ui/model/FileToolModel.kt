@@ -101,6 +101,12 @@ enum class FileTypeFilter(val label: String) {
             "xz", "txz", "zst", "lz4", "cab", "iso",
         )
 
+        internal fun mediaType(name: String): FileTypeFilter? = when (extractExtension(name)) {
+            in IMAGE_EXTENSIONS -> Image
+            in VIDEO_EXTENSIONS -> Video
+            else -> null
+        }
+
         fun isArchiveFileName(fileName: String): Boolean =
             extractExtension(fileName) in ARCHIVE_EXTENSIONS
 

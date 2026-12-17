@@ -1,6 +1,7 @@
 package com.termux.x.ui.editor
 
 import org.commonmark.ext.github.GitHubExtensions
+import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
 import org.commonmark.parser.Parser
 import org.commonmark.renderer.html.HtmlRenderer
 import org.jsoup.Jsoup
@@ -13,7 +14,9 @@ internal class MarkdownDocument(
     val headings: List<Element>,
 )
 
-private val extensions = GitHubExtensions.create()
+private val extensions = GitHubExtensions.create().map {
+    if (it is StrikethroughExtension) StrikethroughExtension.builder().requireTwoTildes(true).build() else it
+}
 private val parser = Parser.builder().extensions(extensions).build()
 private val renderer = HtmlRenderer.builder().extensions(extensions).build()
 private val punctuation = Regex("[^\\p{L}\\p{N}\\p{M}_\\- ]")

@@ -219,9 +219,26 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             paths[FileToolSection.SystemStorage] = emptyList()
         }
     }
-    fun open(file: List<String>) {
+    var media by remember { mutableStateOf<Pair<List<String>, FileTypeFilter>?>(null) }
+    fun openText(file: List<String>) {
         var text = ""
         runIo({ onDocumentChange(Document(file, text)) }) { text = storage.read(file) }
+    }
+    fun open(file: List<String>) {
+        val type = FileTypeFilter.mediaType(file.last())
+        when {
+            type == null -> openText(file)
+            file.last().endsWith(".ts", ignoreCase = true) -> {
+                var text: String? = null
+                runIo({
+                    val source = text
+                    if (source == null) media = file to type else onDocumentChange(Document(file, source))
+                }) {
+                    if (!storage.binaryInput(file).use { isTransportStream(it) }) text = storage.read(file)
+                }
+            }
+            else -> media = file to type
+        }
     }
     fun action(next: Panel, parent: List<String>, nodes: List<FileNode>) {
         source = parent
@@ -394,6 +411,12 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         null -> Unit
     }
     if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
+    media?.let { (file, type) ->
+        MediaViewer(storage, file, type, onClose = { media = null }, onEdit = {
+            media = null
+            openText(file)
+        })
+    }
     document?.let { file ->
         CodeEditorOverlay(file.path.joinToString("/"), storage, file.path, file.path.last(), file.text, settings,
             {}, {},

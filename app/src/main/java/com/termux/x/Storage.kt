@@ -78,10 +78,13 @@ class Storage(context: Context, private val home: Uri?) {
         }
     }
 
-    internal fun binaryInput(path: List<String>) = access(path) {
+    internal fun mediaDescriptor(path: List<String>) = access(path) {
         check(OsConstants.S_ISREG(Os.fstat(it.fileDescriptor).st_mode)) { "无法读取特殊文件" }
-        ParcelFileDescriptor.AutoCloseInputStream(it.dup())
+        it.dup()
     }
+
+    internal fun binaryInput(path: List<String>) =
+        ParcelFileDescriptor.AutoCloseInputStream(mediaDescriptor(path))
 
     internal fun binaryOutput(path: List<String>) = access(path, write = true) {
         check(OsConstants.S_ISREG(Os.fstat(it.fileDescriptor).st_mode)) { "无法写入特殊文件" }

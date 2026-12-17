@@ -17,16 +17,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DrawModifierNode
 import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-internal data object WorkspacePress : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource) = PressNode(interactionSource)
+internal val WorkspacePress = PressHighlight()
 
-    class PressNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+internal data class PressHighlight(val tint: Color? = null) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource) = PressNode(interactionSource, tint)
+
+    class PressNode(private val source: InteractionSource, private val tint: Color?) : Modifier.Node(), DrawModifierNode {
         private val intensity = Animatable(0f)
 
         override fun onAttach() {
@@ -53,7 +56,7 @@ internal data object WorkspacePress : IndicationNodeFactory {
 
         override fun ContentDrawScope.draw() {
             drawContent()
-            if (intensity.value > 0f) drawRect(AppColors.OnSurface, alpha = intensity.value)
+            if (intensity.value > 0f) drawRect(tint ?: AppColors.OnSurface, alpha = intensity.value)
         }
     }
 }
@@ -65,12 +68,13 @@ internal fun PressSurface(
     shape: Shape,
     content: @Composable (Modifier, MutableInteractionSource?) -> Unit,
 ) {
-    if (LocalIndication.current !== WorkspacePress) {
+    val indication = LocalIndication.current
+    if (indication !is PressHighlight) {
         content(modifier, null)
         return
     }
     val source = remember { MutableInteractionSource() }
     CompositionLocalProvider(LocalRippleConfiguration provides null) {
-        content(modifier.clip(shape).indication(source, WorkspacePress), source)
+        content(modifier.clip(shape).indication(source, indication), source)
     }
 }

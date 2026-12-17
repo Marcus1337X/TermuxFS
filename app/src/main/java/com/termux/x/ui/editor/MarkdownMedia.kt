@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
@@ -47,8 +48,10 @@ internal fun MarkdownImage(
     alt: String,
     modifier: Modifier = Modifier,
 ) {
-    val remoteHost = Uri.parse(source).takeIf { it.scheme.equals("https", ignoreCase = true) }?.host
-    var requested by remember(source) { mutableStateOf(remoteHost == null) }
+    val address = remember(source) { Uri.parse(source) }
+    val remote = address.scheme.equals("https", ignoreCase = true)
+    val remoteHost = if (remote) address.host else null
+    var requested by remember(source) { mutableStateOf(!remote) }
     var retry by remember(source) { mutableIntStateOf(0) }
     val imageState = produceState<MarkdownImageState>(MarkdownImageState.Idle, source, storage, baseDirectory, requested, retry) {
         if (!requested) {
@@ -88,15 +91,17 @@ internal fun MarkdownImage(
                 .background(EditorColors.SurfaceContainer).padding(8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            when (state) {
-                MarkdownImageState.Idle -> Button(onClick = { requested = true }) {
-                    Text("加载图片${remoteHost?.let { " · $it" }.orEmpty()}", color = EditorColors.TextPrimary, fontSize = 12.sp)
-                }
-                MarkdownImageState.Loading -> Text("正在加载图片", color = EditorColors.TextMuted, fontSize = 12.sp)
-                MarkdownImageState.Failed -> Button(onClick = { retry++ }) {
-                    Text("重新加载图片${remoteHost?.let { " · $it" }.orEmpty()}", color = EditorColors.TextPrimary, fontSize = 12.sp)
-                }
-                is MarkdownImageState.Loaded -> Unit
+            if (state == MarkdownImageState.Loading) {
+                Text("正在加载图片", color = EditorColors.TextMuted, fontSize = 12.sp)
+            } else {
+                val label = if (state == MarkdownImageState.Idle) "加载图片" else "重新加载图片"
+                Text(
+                    label + remoteHost?.let { " · $it" }.orEmpty(),
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        if (requested) retry++ else requested = true
+                    }.padding(10.dp),
+                    color = EditorColors.AccentBlue, fontSize = 13.sp, textAlign = TextAlign.Center,
+                )
             }
         }
     }

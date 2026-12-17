@@ -44,6 +44,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("org.commonmark:commonmark-ext-github:0.33.0")
+    implementation("com.caverock:androidsvg-aar:1.4")
     implementation("org.jsoup:jsoup:1.21.2")
     implementation("org.tukaani:xz:1.10")
     testImplementation("junit:junit:4.13.2")

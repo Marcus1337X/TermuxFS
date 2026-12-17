@@ -21,6 +21,19 @@ Android 12 及以上的 Termux 文件管理器与文本编辑器。文件、项�
 
 编辑器支持不超过 4 MiB 的 UTF-8 文本，自动保存默认关闭。保存会直接写入原文件。文件访问通过 Android 存储访问框架完成，无需 Root。符号链接不支持跟随。Termux 的目录提供器无法直接重命名，涉及 HOME 的移动和重命名会复制后删除原件，Unix 权限和时间戳可能改变。
 
+## 图片与视频
+
+点击图片或视频，在应用内的浅色查看页打开。图片支持双击、双指缩放、拖动、旋转和复位，SVG 可进入源码编辑。视频可拖动进度条，按 10 秒前进或后退，离开前台自动暂停。旋转和缩放仅影响查看，不修改原文件。支持的格式和编解码器取决于设备，SVG 由 [AndroidSVG](https://github.com/BigBadaboom/androidsvg) 解析。
+
+## Markdown 预览
+
+在编辑器中打开 .md 或 .markdown 文件，点预览即可阅读当前内容，包括尚未保存的改动。点击底部「取消预览」返回编辑器。阅读进度按可见内容估算。
+
+- 支持表格、任务列表、脚注、提示块、折叠内容、标题锚点和相对文档链接。单独一行写 `[TOC]` 可生成标题目录。点代码块右上角的「复制」可复制完整代码。
+- 通过 `mermaid` 围栏绘制图表。通过 `math`、`tex`、`latex` 围栏或 `$$` 独立公式块渲染数学公式。使用内置 Mermaid Tiny 和 KaTeX 离线渲染，支持范围由这两个引擎决定。
+- 本地图片按文档所在目录解析。仅点击「加载图片」后访问相应 HTTPS 图片地址，不跟随重定向。图片最大 8 MiB。点击网页或邮件链接会调用外部应用。
+- Markdown 由 [commonmark-java](https://github.com/commonmark/commonmark-java) 和 [jsoup](https://jsoup.org/) 解析。预览采用原生排版，仅处理支持的 HTML 元素，不运行文档中的脚本。表情别名来自 [gemoji](https://github.com/github/gemoji)。
+
 ## 在终端中打开
 
 此功能使用 [Termux RUN_COMMAND](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent)。在 Termux 的 `~/.termux/termux.properties` 中设置 `allow-external-apps=true`，首次点击时授予 TermuxFS 运行命令权限。此权限允许应用以 Termux 身份执行命令，请仅授予可信应用。TermuxFS 启动默认登录程序，将项目的真实路径作为工作目录传入。
