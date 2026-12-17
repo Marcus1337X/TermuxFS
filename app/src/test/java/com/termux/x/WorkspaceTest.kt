@@ -89,49 +89,29 @@ class WorkspaceTest {
         assertEquals("", search.draft)
     }
 
-    @Test fun singleTapDismissesSearchAndOrdinaryEntriesStillOpen() = runBlocking {
-        val search = WorkspaceSearch {}
-        var opened = 0
-        search.focusChanged(true)
-        search.focusChanged(false)
-        search.onEntryTap { opened++ }
-        assertFalse(search.active)
-        assertEquals(0, opened)
-
-        search.focusChanged(true)
-        search.edit("draft")
-        search.searchAfterPause()
-        search.onEntryTap { opened++ }
-        assertFalse(search.active)
-        assertEquals("", search.query)
-        assertEquals(0, opened)
-
-        search.edit("final")
-        search.submit()
-        search.onEntryTap { opened++ }
-        assertFalse(search.active)
-        assertEquals(0, opened)
-        search.onEntryTap { opened++ }
-        assertEquals(1, opened)
-    }
-
-    @Test fun openingAResultRequiresAReadyQueryDuringSearch() = runBlocking {
+    @Test fun oneTapOpensReadyResultsAndCancelClearsSearch() = runBlocking {
         val search = WorkspaceSearch {}
         var opened = 0
         search.focusChanged(true)
         search.edit("draft")
-        search.openResult { opened++ }
+        search.onResultTap { opened++ }
         assertEquals(0, opened)
-        search.focusChanged(true)
-        search.edit("draft")
+        assertTrue(search.waitingForQuery)
         search.searchAfterPause()
-        search.openResult { opened++ }
+        search.onResultTap { opened++ }
         assertEquals(1, opened)
         assertFalse(search.focused)
+        assertEquals("draft", search.query)
         search.edit("final")
         search.submit()
-        search.openResult { opened++ }
+        search.onResultTap { opened++ }
         assertEquals(2, opened)
+        assertTrue(search.active)
+        search.close()
+        assertFalse(search.active)
+        assertEquals("", search.query)
+        search.onResultTap { opened++ }
+        assertEquals(3, opened)
     }
 
     @Test fun fileSearchPublishesEarlyMatchesAndKeepsNestedPaths() = runBlocking {

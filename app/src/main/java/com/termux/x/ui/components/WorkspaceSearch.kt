@@ -3,8 +3,6 @@ package com.termux.x.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -54,15 +52,8 @@ internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
         if (value) inputMode = true
     }
 
-    fun onEntryTap(open: () -> Unit) {
-        if (active) close() else open()
-    }
-
-    fun openResult(open: () -> Unit) {
-        if (waitingForQuery) {
-            close()
-            return
-        }
+    fun onResultTap(open: () -> Unit) {
+        if (waitingForQuery) return
         if (inputMode) submit()
         open()
     }
@@ -94,20 +85,6 @@ internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
         hideKeyboard()
     }
 }
-
-@OptIn(ExperimentalFoundationApi::class)
-internal fun Modifier.entryGestures(
-    search: WorkspaceSearch,
-    isSelectionMode: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-): Modifier = combinedClickable(
-    onClick = { if (isSelectionMode) onClick() else search.onEntryTap(onClick) },
-    onDoubleClick = if (!isSelectionMode && search.query.isNotEmpty()) {
-        { search.openResult(onClick) }
-    } else null,
-    onLongClick = onLongClick,
-)
 
 @Composable
 internal fun rememberWorkspaceSearch(key: Any): WorkspaceSearch {

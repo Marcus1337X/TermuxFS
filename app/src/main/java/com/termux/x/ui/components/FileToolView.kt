@@ -7,6 +7,7 @@ import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -246,14 +247,8 @@ internal fun FileToolScreen(
             .clickable(
                 interactionSource = rootBlankInteraction,
                 indication = null,
-                enabled = isSelectionMode || search.active,
-                onClick = {
-                    if (isSelectionMode) {
-                        onSelectedIdsChange(emptySet())
-                    } else {
-                        search.close()
-                    }
-                },
+                enabled = isSelectionMode,
+                onClick = { onSelectedIdsChange(emptySet()) },
             )
             .padding(top = statusBarTopPadding + 2.dp),
     ) {
@@ -313,22 +308,11 @@ internal fun FileToolScreen(
                 .clickable(
                     interactionSource = blankAreaInteraction,
                     indication = null,
-                    enabled = isSelectionMode || search.active,
-                    onClick = {
-                        if (isSelectionMode) {
-                            onSelectedIdsChange(emptySet())
-                        } else {
-                            search.close()
-                        }
-                    },
+                    enabled = isSelectionMode,
+                    onClick = { onSelectedIdsChange(emptySet()) },
                 ),
         ) {
-            if (search.waitingForQuery && !isSelectionMode) {
-                Box(Modifier.matchParentSize().clickable(
-                    interactionSource = null, indication = null, onClick = search::close,
-                ))
-                return@Box
-            }
+            if (search.waitingForQuery && !isSelectionMode) return@Box
             if (displayedEntries.isEmpty() && (isSearching || !directoryLoading)) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -392,7 +376,6 @@ internal fun FileToolScreen(
                 }
             } else if (viewMode == FileViewMode.List) {
                 FileListContent(
-                    search = search,
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
@@ -401,9 +384,9 @@ internal fun FileToolScreen(
                     mediaFor = ::mediaFor,
                     onProperties = { node ->
                         val parent = searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments
-                        search.openResult { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
+                        search.onResultTap { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
                     },
-                    onItemClick = ::handleItemClick,
+                    onItemClick = { node -> search.onResultTap { handleItemClick(node) } },
                     onItemLongClick = { node ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (!isSelectionMode) {
@@ -415,7 +398,6 @@ internal fun FileToolScreen(
                 )
             } else {
                 FileGridContent(
-                    search = search,
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
@@ -424,9 +406,9 @@ internal fun FileToolScreen(
                     mediaFor = ::mediaFor,
                     onProperties = { node ->
                         val parent = searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments
-                        search.openResult { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
+                        search.onResultTap { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
                     },
-                    onItemClick = ::handleItemClick,
+                    onItemClick = { node -> search.onResultTap { handleItemClick(node) } },
                     onItemLongClick = { node ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (!isSelectionMode) {
@@ -950,7 +932,6 @@ fun FilePathBar(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileListContent(
-    search: WorkspaceSearch,
     entries: List<FileNode>,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
@@ -976,7 +957,7 @@ private fun FileListContent(
                             Color.Transparent
                         },
                     )
-                    .entryGestures(search, isSelectionMode,
+                    .combinedClickable(
                         onClick = { onItemClick(node) },
                         onLongClick = { onItemLongClick(node) },
                     )
@@ -1068,7 +1049,6 @@ private fun FileListContent(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileGridContent(
-    search: WorkspaceSearch,
     entries: List<FileNode>,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
@@ -1108,7 +1088,7 @@ private fun FileGridContent(
                                     .clip(cellShape)
                                     .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
                                     .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
-                                    .entryGestures(search, isSelectionMode,
+                                    .combinedClickable(
                                         onClick = { onItemClick(node) },
                                         onLongClick = { onItemLongClick(node) },
                                     )
