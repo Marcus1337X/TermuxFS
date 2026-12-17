@@ -130,6 +130,7 @@ import com.termux.x.ui.components.SheetSingleActionButton
 import com.termux.x.ui.components.SheetTitleHeader
 import com.termux.x.ui.components.WorkspaceDialogActions
 import com.termux.x.ui.model.EditorPreferences
+import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -354,10 +355,11 @@ fun CodeEditorOverlay(
         }
     }
 
+    val autosaveEnabled = editorPrefs.autosaveDelayMs > 0L
     val latestPerformSave by rememberUpdatedState(newValue = { performSave(silent = true) })
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, autosaveEnabled) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
+            if (autosaveEnabled && event == Lifecycle.Event.ON_PAUSE) {
                 latestPerformSave()
             }
         }
@@ -367,7 +369,7 @@ fun CodeEditorOverlay(
 
     LaunchedEffect(docVersion, editorPrefs.autosaveDelayMs) {
         val delayMs = editorPrefs.autosaveDelayMs
-        if (delayMs >= 1000L && docVersion != savedVersion) {
+        if (autosaveEnabled && docVersion != savedVersion) {
             delay(delayMs)
             performSave(silent = true)
         }
@@ -1111,7 +1113,7 @@ fun CodeEditorOverlay(
                     if (previewKind == EditorPreviewKind.None) {
                         showToast("该文件类型暂不支持预览")
                     } else {
-                        performSave(silent = true)
+                        if (autosaveEnabled) performSave(silent = true)
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
                         showPreview = true
@@ -1688,7 +1690,7 @@ fun EditorLiveSettingsSheet(
     prefs: EditorPreferences,
     onUpdate: (EditorPreferences) -> Unit,
     onDismiss: () -> Unit,
-) = MaterialTheme(colorScheme = EditorColors.Scheme) {
+) = MaterialTheme(colorScheme = AppColors.lightScheme) {
     var draftPrefs by remember(prefs) { mutableStateOf(prefs) }
     val settingsScrollState = rememberScrollState()
 
@@ -1698,8 +1700,8 @@ fun EditorLiveSettingsSheet(
         Text(
             text = "适用于所有文件",
             style = TextStyle(
-                color = EditorColors.TextMuted,
-                fontFamily = EditorColors.UiFontFamily,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 11.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -1749,7 +1751,7 @@ fun EditorLiveSettingsSheet(
                 onSelect = { draftPrefs = draftPrefs.copy(autosaveDelayMs = it) },
             )
 
-            HorizontalDivider(color = EditorColors.HairlineSeparator)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             EditorBooleanToggleRow("自动换行", draftPrefs.wordWrap) { draftPrefs = draftPrefs.copy(wordWrap = it) }
             EditorBooleanToggleRow("显示行号", draftPrefs.showLineNumbers) { draftPrefs = draftPrefs.copy(showLineNumbers = it) }
@@ -1794,8 +1796,8 @@ private fun EditorOptionStepperRow(
             text = label,
             modifier = Modifier.weight(1f),
             style = TextStyle(
-                color = EditorColors.TextPrimary,
-                fontFamily = EditorColors.UiFontFamily,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 13.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -1808,15 +1810,15 @@ private fun EditorOptionStepperRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(EditorColors.SurfaceTopHighlight)
-                    .border(1.dp, EditorColors.SurfaceBorder, CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     .clickable(decInteraction, null, enabled = canDecrease, onClick = onDecrease),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "−",
                     style = TextStyle(
-                        color = if (canDecrease) EditorColors.TextPrimary else EditorColors.TextMuted,
+                        color = if (canDecrease) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
@@ -1827,7 +1829,7 @@ private fun EditorOptionStepperRow(
                 modifier = Modifier.widthIn(min = 48.dp),
                 textAlign = TextAlign.Center,
                 style = TextStyle(
-                    color = EditorColors.AccentBlue,
+                    color = MaterialTheme.colorScheme.primary,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1838,15 +1840,15 @@ private fun EditorOptionStepperRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(EditorColors.SurfaceTopHighlight)
-                    .border(1.dp, EditorColors.SurfaceBorder, CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     .clickable(incInteraction, null, enabled = canIncrease, onClick = onIncrease),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "+",
                     style = TextStyle(
-                        color = if (canIncrease) EditorColors.TextPrimary else EditorColors.TextMuted,
+                        color = if (canIncrease) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
@@ -1873,8 +1875,8 @@ private fun <T> EditorSegmentedChoiceRow(
             text = label,
             modifier = Modifier.weight(1f),
             style = TextStyle(
-                color = EditorColors.TextPrimary,
-                fontFamily = EditorColors.UiFontFamily,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 13.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -1887,10 +1889,10 @@ private fun <T> EditorSegmentedChoiceRow(
                     modifier = Modifier
                         .height(28.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) EditorColors.SurfaceTopHighlight else EditorColors.Background)
+                        .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
                         .border(
                             1.dp,
-                            if (isSelected) EditorColors.AccentBlue else EditorColors.SurfaceBorder,
+                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                             CircleShape,
                         )
                         .clickable(interaction, null) { onSelect(value) }
@@ -1900,7 +1902,7 @@ private fun <T> EditorSegmentedChoiceRow(
                     Text(
                         text = text,
                         style = TextStyle(
-                            color = if (isSelected) EditorColors.AccentBlue else EditorColors.TextSecondary,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.5.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -1931,8 +1933,8 @@ private fun EditorBooleanToggleRow(
             text = label,
             modifier = Modifier.weight(1f),
             style = TextStyle(
-                color = EditorColors.TextPrimary,
-                fontFamily = EditorColors.UiFontFamily,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontFamily = AppColors.UiFontFamily,
                 fontSize = 13.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
@@ -1942,10 +1944,10 @@ private fun EditorBooleanToggleRow(
                 .width(42.dp)
                 .height(24.dp)
                 .clip(CircleShape)
-                .background(if (checked) EditorColors.AccentBlue.copy(alpha = 0.28f) else EditorColors.Background)
+                .background(if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
                 .border(
                     1.dp,
-                    if (checked) EditorColors.AccentBlue else EditorColors.SurfaceBorder,
+                    if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     CircleShape,
                 )
                 .padding(3.dp),
@@ -1955,7 +1957,7 @@ private fun EditorBooleanToggleRow(
                 modifier = Modifier
                     .size(16.dp)
                     .clip(CircleShape)
-                    .background(if (checked) EditorColors.AccentBlue else EditorColors.TextMuted),
+                    .background(if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant),
             )
         }
     }

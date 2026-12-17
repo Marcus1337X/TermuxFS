@@ -54,7 +54,7 @@ data class EditorPreferences(
     val wordCompletion: Boolean = true,
     val codeFolding: Boolean = true,
     val rainbowBrackets: Boolean = true,
-    val autosaveDelayMs: Long = 2000L,
+    val autosaveDelayMs: Long = 0L,
 ) {
     fun indentString(): String = if (softTab) " ".repeat(tabSize.coerceIn(1, 8)) else "\t"
 }

@@ -77,7 +77,19 @@ fun LeadingIcon(
     ) { content() }
 }
 
+internal val WorkspaceMargin = 12.dp
+internal val WorkspaceInset = 8.dp
+internal val WorkspaceLeadingPadding = WorkspaceMargin + WorkspaceInset
+internal val WorkspaceIconSize = 36.dp
 internal val GroupedCardRowHeight = 62.dp
+
+@Composable
+internal fun WorkspaceIconSlot(content: @Composable () -> Unit) {
+    Box(
+        Modifier.padding(end = 12.dp).size(WorkspaceIconSize),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
 
 @Composable
 internal fun <T> LazyGroupedCardList(
@@ -95,7 +107,7 @@ internal fun <T> LazyGroupedCardList(
             Column {
                 row(entry)
                 if (index < entries.lastIndex) {
-                    Box(Modifier.fillMaxWidth().padding(start = 64.dp, end = 18.dp)
+                    Box(Modifier.fillMaxWidth().padding(start = WorkspaceLeadingPadding + WorkspaceIconSize + 12.dp, end = 18.dp)
                         .height(hairline).background(AppColors.OutlineVariant))
                 }
             }

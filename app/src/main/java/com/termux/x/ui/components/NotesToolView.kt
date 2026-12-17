@@ -59,7 +59,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -109,6 +108,7 @@ import com.termux.x.ui.model.NotesStoreState
 import com.termux.x.ui.model.ToolsSubTool
 import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 
@@ -150,8 +150,7 @@ internal fun NotesToolScreen(
     onSelectedNoteIdsChange: (Set<String>) -> Unit,
     onSelectSubTool: (ToolsSubTool) -> Unit,
     onChangeSortOrder: (EntrySortOrder) -> Unit,
-    onRequestShowImeWindowMode: () -> Unit,
-    onSearchContent: suspend (List<NoteItem>, String) -> Set<String>,
+    onSearchContent: (List<NoteItem>, String) -> Flow<Set<String>>,
     onOpenNote: (NoteItem) -> Unit,
     onRequestCreateNote: () -> Unit,
     onRequestOpenGroups: () -> Unit,
@@ -165,30 +164,29 @@ internal fun NotesToolScreen(
     modifier: Modifier = Modifier,
     onProperties: (NoteItem) -> Unit = {},
 ) {
-    var searchQuery by remember { mutableStateOf("") }
-    var isSearchFocused by remember { mutableStateOf(false) }
+    val search = rememberWorkspaceSearch(storeState.selectedGroupId)
+    val searchQuery = search.query
     var searchScope by remember { mutableStateOf(EditSearchScope.InGroup) }
     var viewMode by remember { mutableStateOf(FileViewMode.List) }
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    fun resetSearchState() {
-        searchQuery = ""
-        isSearchFocused = false
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
+    val searchNotes = remember(storeState.notes, storeState.selectedGroupId, searchScope) {
+        if (searchScope == EditSearchScope.Global) storeState.notes
+        else storeState.notes.filter { it.groupId == storeState.selectedGroupId }
     }
-
-    var contentMatches by remember(searchQuery, storeState.notes) { mutableStateOf(emptySet<String>()) }
+    var contentMatches by remember(searchQuery, searchNotes, search.submission) { mutableStateOf(emptySet<String>()) }
+    var searchPending by remember(searchQuery, searchNotes, search.submission) { mutableStateOf(searchQuery.isNotBlank()) }
     val toastContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(searchQuery, storeState.notes) {
+    LaunchedEffect(searchQuery, searchNotes, search.submission) {
         if (searchQuery.isBlank()) return@LaunchedEffect
-        delay(300)
         try {
-            contentMatches = onSearchContent(storeState.notes, searchQuery.trim())
+            onSearchContent(searchNotes, searchQuery.trim()).collect { contentMatches = it }
         } catch (e: java.io.IOException) {
             android.widget.Toast.makeText(toastContext, e.message, android.widget.Toast.LENGTH_SHORT).show()
+        } finally {
+            searchPending = false
         }
     }
 
@@ -217,10 +215,10 @@ internal fun NotesToolScreen(
         onSelectedNoteIdsChange(next)
     }
 
-    BackHandler(enabled = isSelectionMode || searchQuery.isNotEmpty() || isSearchFocused) {
+    BackHandler(enabled = isSelectionMode || search.active) {
         when {
             isSelectionMode -> onSelectedNoteIdsChange(emptySet())
-            searchQuery.isNotEmpty() || isSearchFocused -> resetSearchState()
+            search.active -> search.close()
         }
     }
 
@@ -232,12 +230,12 @@ internal fun NotesToolScreen(
             .clickable(
                 interactionSource = rootBlankInteraction,
                 indication = null,
-                enabled = isSelectionMode || searchQuery.isNotEmpty() || isSearchFocused,
+                enabled = isSelectionMode || search.active,
                 onClick = {
                     if (isSelectionMode) {
                         onSelectedNoteIdsChange(emptySet())
                     } else {
-                        resetSearchState()
+                        search.close()
                     }
                 },
             )
@@ -247,7 +245,7 @@ internal fun NotesToolScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp)
+                .padding(start = WorkspaceLeadingPadding, end = 6.dp)
                 .height(54.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -257,9 +255,8 @@ internal fun NotesToolScreen(
                     .weight(1f)
                     .padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                EntryArtwork(iconSize = 26.dp)
+                WorkspaceIconSlot { EntryArtwork(iconSize = 26.dp) }
                 Text(
                     text = "编辑",
                     style = TextStyle(
@@ -334,76 +331,15 @@ internal fun NotesToolScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        val searchFocus = remember { FocusRequester() }
-        val searchBarConsumeInteraction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .height(44.dp)
-                .explorerField(isSearchFocused)
-                .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NotesSearchIcon(AppColors.OnSurfaceVariant, Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(12.dp))
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = "搜索文件名或正文",
-                        style = TextStyle(
-                            color = AppColors.OnSurfaceVariant,
-                            fontFamily = AppColors.UiFontFamily,
-                            fontSize = 14.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                    )
-                }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    modifier = Modifier.focusRequester(searchFocus)
-                        .fillMaxWidth()
-                        .onFocusChanged {
-                            isSearchFocused = it.isFocused
-                            if (it.isFocused) onRequestShowImeWindowMode()
-                        },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = AppColors.OnSurface,
-                        fontFamily = AppColors.UiFontFamily,
-                        fontSize = 14.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    cursorBrush = SolidColor(AppColors.Primary),
-                )
-            }
-            if (searchQuery.isNotEmpty()) {
-                val clearInteraction = remember { MutableInteractionSource() }
-                Text(
-                    text = "清空",
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .clickable(clearInteraction, null) { searchQuery = "" },
-                    style = TextStyle(
-                        color = AppColors.Primary,
-                        fontFamily = AppColors.UiFontFamily,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
+        WorkspaceSearchField(search, "搜索文件名或正文", { onSelectedNoteIdsChange(emptySet()) }) {
             val isGlobalScope = searchScope == EditSearchScope.Global
             ScopeToggleChip(
                 label = searchScope.label,
-                accent = if (isGlobalScope) AppColors.Primary else AppColors.Primary,
-                onClick = { searchScope = if (isGlobalScope) EditSearchScope.InGroup else EditSearchScope.Global },
+                accent = AppColors.Primary,
+                onClick = {
+                    searchScope = if (isGlobalScope) EditSearchScope.InGroup else EditSearchScope.Global
+                    onSelectedNoteIdsChange(emptySet())
+                },
             )
         }
 
@@ -418,12 +354,12 @@ internal fun NotesToolScreen(
                 .clickable(
                     interactionSource = blankInteraction,
                     indication = null,
-                    enabled = isSelectionMode || searchQuery.isNotEmpty() || isSearchFocused,
+                    enabled = isSelectionMode || search.active,
                     onClick = {
                         if (isSelectionMode) {
                             onSelectedNoteIdsChange(emptySet())
                         } else {
-                            resetSearchState()
+                            search.close()
                         }
                     },
                 ),
@@ -434,7 +370,11 @@ internal fun NotesToolScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (searchQuery.isNotEmpty()) "未找到匹配项" else "暂无文件",
+                        text = when {
+                            searchPending -> "搜索中…"
+                            searchQuery.isNotBlank() -> "未找到匹配项"
+                            else -> "暂无文件"
+                        },
                         style = TextStyle(
                             color = AppColors.OnSurfaceVariant,
                             fontFamily = AppColors.UiFontFamily,
@@ -490,12 +430,10 @@ internal fun NotesToolScreen(
                                     }
                                 },
                             )
-                            .padding(start = 16.dp, end = 8.dp),
+                            .padding(start = WorkspaceLeadingPadding, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        EntryArtwork()
-
-                        Spacer(modifier = Modifier.width(12.dp))
+                        WorkspaceIconSlot { EntryArtwork() }
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -612,7 +550,7 @@ internal fun NotesToolScreen(
                 val cellShape = remember { RoundedCornerShape(8.dp) }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    contentPadding = PaddingValues(start = WorkspaceMargin, end = WorkspaceMargin, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(
@@ -653,7 +591,7 @@ internal fun NotesToolScreen(
                                                     }
                                                 },
                                             )
-                                            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
+                                            .padding(start = WorkspaceInset, end = 6.dp, top = 4.dp, bottom = 6.dp),
                                         verticalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Row(
@@ -762,6 +700,7 @@ internal fun NotesToolScreen(
             )
         }
     }
+    if (!isSelectionMode) SearchCapsule(search)
 }
 
 @Composable

@@ -10,7 +10,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontFamily
 
 object AppColors {
-    var scheme = lightColorScheme()
+    val lightScheme = lightColorScheme(
+        primary = Color(0xFF0067C0), onPrimary = Color.White,
+        tertiary = Color(0xFF125D99),
+        surface = Color(0xFFF3F3F3), onSurface = Color(0xFF1A1A1A),
+        surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFFFFFFF),
+        surfaceContainerHigh = Color(0xFFF7F7F7), onSurfaceVariant = Color(0xFF606060),
+        secondaryContainer = Color(0xFFE5F3FF), onSecondaryContainer = Color(0xFF005A9E),
+        outlineVariant = Color(0xFFDCDCDC), error = Color(0xFFB72B3B),
+    )
+
+    var scheme = lightScheme
         private set
 
     fun configure(context: Context) {
@@ -26,15 +36,7 @@ object AppColors {
                 outlineVariant = Color(0xFF494949), error = Color(0xFFFFA39D),
             )
         } else {
-            lightColorScheme(
-                primary = Color(0xFF0067C0), onPrimary = Color.White,
-                tertiary = Color(0xFF125D99),
-                surface = Color(0xFFF3F3F3), onSurface = Color(0xFF1A1A1A),
-                surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFFFFFFF),
-                surfaceContainerHigh = Color(0xFFF7F7F7), onSurfaceVariant = Color(0xFF606060),
-                secondaryContainer = Color(0xFFE5F3FF), onSecondaryContainer = Color(0xFF005A9E),
-                outlineVariant = Color(0xFFDCDCDC), error = Color(0xFFB72B3B),
-            )
+            lightScheme
         }
     }
 

@@ -20,11 +20,6 @@ enum class FileViewMode {
     Grid,
 }
 
-enum class FileSearchScope(val label: String) {
-    InDirectory("目录内"),
-    Global("全局"),
-}
-
 enum class FileSearchExcludeMode(val label: String) {
     None("全部"),
     ExcludeDirectories("文件"),
@@ -366,6 +361,7 @@ object FileRules {
     }
 
     internal val SEARCH_HIT_COMPARATOR = Comparator<FileSearchHit> { a, b ->
+        if (a.node.isDirectory != b.node.isDirectory) return@Comparator if (a.node.isDirectory) 1 else -1
         val scoreCmp = b.matchScore.compareTo(a.matchScore)
         if (scoreCmp != 0) return@Comparator scoreCmp
         val lenCmp = a.node.name.length.compareTo(b.node.name.length)

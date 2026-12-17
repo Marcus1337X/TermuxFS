@@ -2,6 +2,8 @@ package com.termux.x
 
 import com.termux.x.ui.components.compactPropertyPath
 import com.termux.x.ui.model.*
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -55,6 +57,38 @@ class WorkspaceTest {
         assertEquals("未分组", state.currentGroupName())
         assertEquals(listOf(personal), state.filteredAndSortedNotes(""))
         assertEquals(listOf(grouped), state.filteredAndSortedNotes("b.md", searchScope = EditSearchScope.Global))
+    }
+
+    @Test fun fileSearchPublishesEarlyMatchesAndKeepsNestedPaths() = runBlocking {
+        val root = FileRules.toHomeSegments(FileToolSection.SystemStorage, listOf("Documents"))
+        val batches = searchFiles(root, "  TXT ", FileSearchExcludeMode.ExcludeDirectories, FileTypeFilter.All) { path ->
+            if (path == root) listOf(file, folder) else listOf(file)
+        }.toList()
+        assertEquals(root, batches.first().single().parentHomeSegments)
+        assertEquals(setOf(root, root + folder.name), batches.last().map { it.parentHomeSegments }.toSet())
+        assertEquals(2, batches.last().distinctBy { it.node.id }.size)
+    }
+
+    @Test fun searchRanksFilesBeforeFoldersAndUsesScoreWithinEachKind() {
+        val hits = listOf(
+            FileSearchHit(folder, emptyList(), "/home", 10000),
+            FileSearchHit(file, emptyList(), "/home", 4000),
+            FileSearchHit(file.copy(name = "better.txt"), emptyList(), "/home", 7000),
+        )
+        assertEquals(listOf("better.txt", file.name, folder.name),
+            hits.sortedWith(FileRules.SEARCH_HIT_COMPARATOR).map { it.node.name })
+    }
+
+    @Test fun projectSearchFindsDeepFilesAndSkipsUnreadableSiblings() = runBlocking {
+        val batches = searchFiles(projectsRoot, "记录", FileSearchExcludeMode.None, FileTypeFilter.All) { path ->
+            when {
+                path == projectsRoot -> listOf(folder.copy(name = "受限"), folder)
+                path.last() == "受限" -> throw java.io.IOException()
+                path.size < 34 -> listOf(folder)
+                else -> listOf(file.copy(name = "记录.md"))
+            }
+        }.toList()
+        assertEquals("记录.md", batches.last().single().node.name)
     }
 
     @Test fun fileNameSearchRespectsSelectedGroup() {

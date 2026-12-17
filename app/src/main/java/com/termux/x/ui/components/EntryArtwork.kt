@@ -12,12 +12,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.termux.x.ui.model.FileEntryType
 
 @Composable
-internal fun EntryArtwork(type: FileEntryType = FileEntryType.File, iconSize: Dp = 36.dp) {
+internal fun EntryArtwork(type: FileEntryType = FileEntryType.File, iconSize: Dp = WorkspaceIconSize) {
     Canvas(Modifier.size(iconSize)) {
         scale(size.minDimension / 38f, pivot = Offset.Zero) {
             val radius = CornerRadius(2.5f)

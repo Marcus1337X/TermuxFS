@@ -3,6 +3,8 @@ package com.termux.x
 import android.content.SharedPreferences
 import com.termux.x.ui.model.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import org.json.JSONObject
 import java.util.UUID
 
@@ -59,27 +61,34 @@ class Library(private val prefs: SharedPreferences) {
     }
 }
 
-suspend fun Storage.search(
-    path: List<String>, section: FileToolSection, query: String,
-    scope: FileSearchScope, exclude: FileSearchExcludeMode, filter: FileTypeFilter
-) = withContext(Dispatchers.IO) {
+internal fun searchFiles(
+    path: List<String>, query: String, exclude: FileSearchExcludeMode, filter: FileTypeFilter,
+    listDirectory: (List<String>) -> List<FileNode>,
+) = flow {
+    val needle = query.trim().lowercase()
+    if (needle.isEmpty()) return@flow
     val matches = mutableListOf<FileSearchHit>()
     val pending = ArrayDeque<List<String>>()
-    pending.add(if (scope == FileSearchScope.Global) FileRules.toHomeSegments(section, emptyList()) else path)
-    val needle = query.trim().lowercase()
+    pending.add(path)
     var inaccessible = 0
+    var published = 0
+    var lastUpdate = 0L
+    val context = currentCoroutineContext()
     while (pending.isNotEmpty()) {
-        ensureActive()
+        context.ensureActive()
         val parent = pending.removeFirst()
         val children = try {
-            visibleEntries(parent, list(parent))
+            visibleEntries(parent, listDirectory(parent))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (parent == path) throw e
             inaccessible++
             continue
         }
         for (node in children) {
-            if (node.isDirectory && parent.size < 32) pending.add(parent + node.name)
+            context.ensureActive()
+            if (node.isDirectory) pending.add(parent + node.name)
             if (!filter.matches(node) || (node.isDirectory && exclude == FileSearchExcludeMode.ExcludeDirectories) ||
                 (!node.isDirectory && exclude == FileSearchExcludeMode.ExcludeFiles)) continue
             val score = FileRules.computeSearchMatchScore(node.name, node.isDirectory, needle, parent.size)
@@ -87,10 +96,16 @@ suspend fun Storage.search(
                 node.copy(id = (parent + node.name).joinToString("/")), parent, FileRules.toDisplayPath(parent), score
             ))
         }
+        if (matches.size != published && (published == 0 || System.nanoTime() - lastUpdate >= 250_000_000L)) {
+            matches.sortWith(FileRules.SEARCH_HIT_COMPARATOR)
+            emit(matches.toList())
+            published = matches.size
+            lastUpdate = System.nanoTime()
+        }
     }
     if (inaccessible > 0 && matches.isEmpty()) error("未找到匹配项，$inaccessible 个目录无法读取")
-    matches.sortedWith(FileRules.SEARCH_HIT_COMPARATOR)
-}
+    if (matches.size != published) emit(matches.sortedWith(FileRules.SEARCH_HIT_COMPARATOR))
+}.flowOn(Dispatchers.IO)
 
 fun SharedPreferences.editorSettings() = EditorPreferences(
     fontSizeSp = getFloat("fontSizeSp", 12f),
@@ -105,7 +120,7 @@ fun SharedPreferences.editorSettings() = EditorPreferences(
     wordCompletion = getBoolean("wordCompletion", true),
     codeFolding = getBoolean("codeFolding", true),
     rainbowBrackets = getBoolean("rainbowBrackets", true),
-    autosaveDelayMs = getLong("autosaveDelayMs", 2000L),
+    autosaveDelayMs = getLong("autosaveDelayMs", 0L),
 )
 
 fun SharedPreferences.saveEditor(value: EditorPreferences) {
@@ -126,11 +141,13 @@ fun SharedPreferences.saveEditor(value: EditorPreferences) {
         .apply()
 }
 
-suspend fun Storage.searchContent(notes: List<NoteItem>, query: String, skippedContent: (Int) -> Unit): Set<String> = withContext(Dispatchers.IO) {
+fun Storage.searchContent(notes: List<NoteItem>, query: String, skippedContent: (Int) -> Unit) = flow {
     val result = mutableSetOf<String>()
     var skipped = 0
+    var published = 0
+    var lastUpdate = 0L
     for (note in notes) {
-        ensureActive()
+        currentCoroutineContext().ensureActive()
         if (note.name.contains(query, true)) continue
         try {
             if (read(notesRoot + note.name).contains(query, true)) result.add(note.id)
@@ -139,9 +156,14 @@ suspend fun Storage.searchContent(notes: List<NoteItem>, query: String, skippedC
         } catch (e: Exception) {
             skipped++
         }
+        if (result.size != published && (published == 0 || System.nanoTime() - lastUpdate >= 250_000_000L)) {
+            emit(result.toSet())
+            published = result.size
+            lastUpdate = System.nanoTime()
+        }
     }
+    if (result.size != published) emit(result.toSet())
     if (skipped > 0) withContext(Dispatchers.Main) {
         skippedContent(skipped)
     }
-    result
-}
+}.flowOn(Dispatchers.IO)

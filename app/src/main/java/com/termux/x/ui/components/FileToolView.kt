@@ -49,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -87,14 +86,13 @@ import com.termux.x.ui.model.FileOperation
 import com.termux.x.ui.model.FileRules
 import com.termux.x.ui.model.FileSearchExcludeMode
 import com.termux.x.ui.model.FileSearchHit
-import com.termux.x.ui.model.FileSearchScope
+import com.termux.x.searchFiles
 import com.termux.x.ui.model.FileToolSection
 import com.termux.x.ui.model.FileTypeFilter
 import com.termux.x.ui.model.FileViewMode
 import com.termux.x.ui.model.ToolsSubTool
 import com.termux.x.ui.theme.AppColors
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 
 private val FileSelectionUncheckedDot get() = AppColors.OnSurfaceVariant.copy(alpha = 0.50f)
 
@@ -105,14 +103,7 @@ internal fun FileToolScreen(
     directoryEntries: List<FileNode>,
     directoryLoading: Boolean,
     directoryError: String?,
-    onSearchFiles: suspend (
-        currentHomeSegments: List<String>,
-        section: FileToolSection,
-        query: String,
-        scope: FileSearchScope,
-        excludeMode: FileSearchExcludeMode,
-        typeFilter: FileTypeFilter,
-    ) -> List<FileSearchHit>,
+    listDirectory: (List<String>) -> List<FileNode>,
     sectionPath: List<String>,
     sortOrder: EntrySortOrder,
     typeFilter: FileTypeFilter,
@@ -120,7 +111,6 @@ internal fun FileToolScreen(
     onStorageSwitch: () -> Unit,
     onSectionPathChange: (List<String>) -> Unit,
     onNavigateToHomeDirectory: (targetHomeSegments: List<String>) -> Unit,
-    onRequestShowImeWindowMode: () -> Unit,
     onSortOrderChange: (EntrySortOrder) -> Unit,
     onTypeFilterChange: (FileTypeFilter) -> Unit,
     onSelectedIdsChange: (Set<String>) -> Unit,
@@ -134,27 +124,12 @@ internal fun FileToolScreen(
     modifier: Modifier = Modifier,
 ) {
     var viewMode by remember { mutableStateOf(FileViewMode.List) }
-    var searchQuery by remember(section) { mutableStateOf("") }
-    var isSearchFocused by remember { mutableStateOf(false) }
+    val search = rememberWorkspaceSearch(section)
+    val searchQuery = search.query
     var searchExcludeMode by remember { mutableStateOf(FileSearchExcludeMode.None) }
     val haptic = LocalHapticFeedback.current
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-
-    fun resetSearchState() {
-        searchQuery = ""
-        isSearchFocused = false
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
-    }
-
     val isSearching = searchQuery.isNotBlank()
 
-    val effectiveSearchScope = if (sectionPath.isEmpty()) {
-        FileSearchScope.Global
-    } else {
-        FileSearchScope.InDirectory
-    }
     val currentHomeSegments = remember(section, sectionPath) {
         FileRules.toHomeSegments(section, sectionPath)
     }
@@ -162,32 +137,23 @@ internal fun FileToolScreen(
         val filtered = if (typeFilter == FileTypeFilter.All) directoryEntries else directoryEntries.filter(typeFilter::matches)
         FileRules.sortNodes(filtered, sortOrder)
     }
-    val searchInputs = arrayOf(
-        filesRevision, currentHomeSegments, section, searchQuery, effectiveSearchScope, searchExcludeMode, typeFilter,
-    )
-    var foundItems by remember(*searchInputs) { mutableStateOf<List<FileSearchHit>?>(null) }
+    val searchInputs = arrayOf(filesRevision, currentHomeSegments, search.submission, searchQuery, searchExcludeMode, typeFilter)
+    var searchHits by remember(*searchInputs) { mutableStateOf(emptyList<FileSearchHit>()) }
+    var searchPending by remember(*searchInputs) { mutableStateOf(isSearching) }
     var fileIndexError by remember(*searchInputs) { mutableStateOf<String?>(null) }
     LaunchedEffect(*searchInputs) {
         if (!isSearching) return@LaunchedEffect
-        delay(90L)
         try {
-            foundItems = onSearchFiles(
-                currentHomeSegments,
-                section,
-                searchQuery,
-                effectiveSearchScope,
-                searchExcludeMode,
-                typeFilter,
-            )
+            searchFiles(currentHomeSegments, searchQuery, searchExcludeMode, typeFilter, listDirectory)
+                .collect { searchHits = it }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            fileIndexError = error.message ?: "无法读取文件索引"
-            foundItems = emptyList()
+            fileIndexError = error.message ?: "无法读取目录"
+        } finally {
+            searchPending = false
         }
     }
-    val searchHits = foundItems.orEmpty()
-    val loading = if (isSearching) foundItems == null && fileIndexError == null else directoryLoading
     val displayedEntries = remember(isSearching, searchHits, currentEntries) {
         if (isSearching) searchHits.map { it.node } else currentEntries
     }
@@ -224,16 +190,19 @@ internal fun FileToolScreen(
     }
 
     fun navigateToRoot() {
-        resetSearchState()
+        search.close()
         onSectionPathChange(emptyList())
     }
 
     fun navigateUp() {
-        resetSearchState()
+        search.close()
         if (sectionPath.isNotEmpty()) onSectionPathChange(sectionPath.dropLast(1))
     }
 
-    fun enterDirectory(name: String) = onSectionPathChange(sectionPath + name)
+    fun enterDirectory(name: String) {
+        if (search.active) search.close()
+        onSectionPathChange(sectionPath + name)
+    }
 
     fun toggleSelectItem(id: String) {
         val next = if (id in selectedIds) selectedIds - id else selectedIds + id
@@ -246,7 +215,7 @@ internal fun FileToolScreen(
         } else if (isSearching) {
             val hit = searchHitById[node.id] ?: return
             if (node.isDirectory) {
-                resetSearchState()
+                search.close()
                 onSelectedIdsChange(emptySet())
                 onNavigateToHomeDirectory(hit.parentHomeSegments + node.name)
             } else {
@@ -259,10 +228,10 @@ internal fun FileToolScreen(
         }
     }
 
-    BackHandler(enabled = isSelectionMode || isSearching || isSearchFocused || sectionPath.isNotEmpty()) {
+    BackHandler(enabled = isSelectionMode || search.active || sectionPath.isNotEmpty()) {
         when {
             isSelectionMode -> onSelectedIdsChange(emptySet())
-            isSearching || isSearchFocused -> resetSearchState()
+            search.active -> search.close()
             sectionPath.isNotEmpty() -> navigateUp()
         }
     }
@@ -275,12 +244,12 @@ internal fun FileToolScreen(
             .clickable(
                 interactionSource = rootBlankInteraction,
                 indication = null,
-                enabled = isSelectionMode || isSearching || isSearchFocused,
+                enabled = isSelectionMode || search.active,
                 onClick = {
                     if (isSelectionMode) {
                         onSelectedIdsChange(emptySet())
                     } else {
-                        resetSearchState()
+                        search.close()
                     }
                 },
             )
@@ -316,84 +285,12 @@ internal fun FileToolScreen(
                     navigateUp()
                 }
             },
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = WorkspaceMargin),
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val searchFocus = remember { FocusRequester() }
-        val searchBarConsumeInteraction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .height(44.dp)
-                .explorerField(isSearchFocused)
-                .clickable(searchBarConsumeInteraction, null, onClick = { searchFocus.requestFocus() })
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NotesSearchIcon(AppColors.OnSurfaceVariant, Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(12.dp))
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = if (isProjectRoot) "搜索项目" else "搜索文件或目录",
-                        style = TextStyle(
-                            color = AppColors.OnSurfaceVariant,
-                            fontFamily = AppColors.UiFontFamily,
-                            fontSize = 14.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        searchQuery = it
-                        onSelectedIdsChange(emptySet())
-                    },
-                    modifier = Modifier.focusRequester(searchFocus)
-                        .fillMaxWidth()
-                        .onFocusChanged {
-                            isSearchFocused = it.isFocused
-                            if (it.isFocused) onRequestShowImeWindowMode()
-                        },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = AppColors.OnSurface,
-                        fontFamily = AppColors.UiFontFamily,
-                        fontSize = 14.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    cursorBrush = SolidColor(AppColors.Primary),
-                )
-            }
-            if (searchQuery.isNotEmpty()) {
-                val clearInteraction = remember { MutableInteractionSource() }
-                Text(
-                    text = "清空",
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .clickable(clearInteraction, null) {
-                            searchQuery = ""
-                            onSelectedIdsChange(emptySet())
-                        },
-                    style = TextStyle(
-                        color = AppColors.Primary,
-                        fontFamily = AppColors.UiFontFamily,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
+        WorkspaceSearchField(search, "搜索文件或目录", { onSelectedIdsChange(emptySet()) }) {
             val excludeInteraction = remember { MutableInteractionSource() }
             val excludeAccent = when (searchExcludeMode) {
                 FileSearchExcludeMode.None -> AppColors.OnSurfaceVariant
@@ -443,17 +340,17 @@ internal fun FileToolScreen(
                 .clickable(
                     interactionSource = blankAreaInteraction,
                     indication = null,
-                    enabled = isSelectionMode || isSearching || isSearchFocused,
+                    enabled = isSelectionMode || search.active,
                     onClick = {
                         if (isSelectionMode) {
                             onSelectedIdsChange(emptySet())
                         } else {
-                            resetSearchState()
+                            search.close()
                         }
                     },
                 ),
         ) {
-            if (displayedEntries.isEmpty() && !loading) {
+            if (displayedEntries.isEmpty() && (isSearching || !directoryLoading)) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -464,6 +361,7 @@ internal fun FileToolScreen(
                     ) {
                         val searchError = fileIndexError
                         val emptyText = when {
+                            searchPending -> "搜索中…"
                             isSearching && searchError != null -> searchError
                             !isSearching && directoryError != null -> directoryError
                             isSearching && typeFilter != FileTypeFilter.All ->
@@ -484,7 +382,7 @@ internal fun FileToolScreen(
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
                         )
-                        if (typeFilter != FileTypeFilter.All) {
+                        if (!searchPending && typeFilter != FileTypeFilter.All) {
                             val resetInteraction = remember { MutableInteractionSource() }
                             Box(
                                 modifier = Modifier
@@ -606,6 +504,7 @@ internal fun FileToolScreen(
             )
         }
     }
+    if (!isSelectionMode) SearchCapsule(search)
 }
 
 @Composable
@@ -621,13 +520,15 @@ private fun FileToolTopHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 6.dp)
+            .padding(start = WorkspaceLeadingPadding, end = 6.dp)
             .height(54.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            EntryArtwork(if (project) FileEntryType.ProjectFolder else FileEntryType.Folder, 26.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WorkspaceIconSlot {
+                EntryArtwork(if (project) FileEntryType.ProjectFolder else FileEntryType.Folder, 26.dp)
+            }
             Text(
                 text = if (project) "项目" else "文件",
                 color = AppColors.OnSurface,
@@ -1051,18 +952,16 @@ fun FilePathBar(
                 indication = androidx.compose.material3.ripple(),
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp),
+            .padding(start = WorkspaceInset, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        WorkspaceIconSlot {
             when (section) {
-                FileToolSection.Directory -> HomeHouseIcon(badgeTint, Modifier.size(19.dp))
-                FileToolSection.Project -> ProjectFolderIcon(badgeTint, Modifier.size(23.dp))
-                FileToolSection.SystemStorage -> SystemStorageIcon(badgeTint, Modifier.size(19.dp))
+                FileToolSection.Directory -> HomeHouseIcon(badgeTint, Modifier.size(26.dp))
+                FileToolSection.Project -> ProjectFolderIcon(badgeTint, Modifier.size(26.dp))
+                FileToolSection.SystemStorage -> SystemStorageIcon(badgeTint, Modifier.size(26.dp))
             }
         }
-
-        Spacer(modifier = Modifier.width(12.dp))
 
         Text(
             text = displayPath,
@@ -1124,12 +1023,10 @@ private fun FileListContent(
                         onClick = { onItemClick(node) },
                         onLongClick = { onItemLongClick(node) },
                     )
-                    .padding(start = 16.dp, end = 8.dp),
+                    .padding(start = WorkspaceLeadingPadding, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EntryArtwork(node.type)
-
-                Spacer(modifier = Modifier.width(12.dp))
+                WorkspaceIconSlot { EntryArtwork(node.type) }
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -1229,7 +1126,7 @@ private fun FileGridContent(
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
+            contentPadding = PaddingValues(start = WorkspaceMargin, end = WorkspaceMargin, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(count = (entries.size + 1) / 2, key = { row -> entries[row * 2].id }) { row ->
@@ -1258,7 +1155,7 @@ private fun FileGridContent(
                                         onClick = { onItemClick(node) },
                                         onLongClick = { onItemLongClick(node) },
                                     )
-                                    .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
+                                    .padding(start = WorkspaceInset, end = 6.dp, top = 4.dp, bottom = 6.dp),
                                 verticalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Row(

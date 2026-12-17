@@ -262,7 +262,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     if (editing) {
         NotesToolScreen(
-            state, selected, { selected = it }, { tab = it }, ::order, {},
+            state, selected, { selected = it }, { tab = it }, ::order,
             { notes, q -> storage.searchContent(notes, q) { message("$it 个文件无法搜索正文") } },
             { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
             { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
@@ -274,10 +274,10 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         if (failure != null) Text(failure!!, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
     } else {
         FileToolScreen(
-            section, revision, entries, loading, failure, storage::search, relative, sort, filter, selected,
+            section, revision, entries, loading, failure, storage::list, relative, sort, filter, selected,
             ::switchRoot, { paths[section] = it },
             { paths[section] = if (section == FileToolSection.Directory) it else it.drop(1) },
-            {}, ::order, { filter = it }, { selected = it }, { tab = it },
+            ::order, { filter = it }, { selected = it }, { tab = it },
             { parent, node -> open(parent + node.name) }, { panel = Panel.New },
             { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp,
             listModifier = listModifier,

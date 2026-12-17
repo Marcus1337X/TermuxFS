@@ -79,6 +79,7 @@ object UnifiedSheetTokens {
     val ActionButtonHeight = 48.dp
     val InputHeight = 48.dp
     val DialogLift = 24.dp
+    val BottomPadding = 16.dp
     val HorizontalPadding = 18.dp
 }
 
@@ -100,6 +101,8 @@ fun UnifiedSheetDragHandle(modifier: Modifier = Modifier) {
     }
 }
 
+internal fun sheetRestingLift(screenHeightDp: Int) = (screenHeightDp * 0.13f).coerceIn(88f, 118f).dp
+
 @Composable
 fun AdaptiveBottomSheet(
     onDismiss: () -> Unit,
@@ -114,9 +117,7 @@ fun AdaptiveBottomSheet(
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val coroutineScope = rememberCoroutineScope()
     val dismissThresholdPx = with(density) { 72.dp.toPx() }
-    val restingBottomLiftDp = remember(screenHeightDp) {
-        (screenHeightDp * 0.13f).coerceIn(88f, 118f).dp
-    }
+    val restingBottomLiftDp = sheetRestingLift(screenHeightDp)
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
     val effectiveBottomPaddingPx = if (fullHeight) 0 else maxOf(
@@ -253,7 +254,7 @@ fun AdaptiveBottomSheet(
                     start = UnifiedSheetTokens.HorizontalPadding,
                     end = UnifiedSheetTokens.HorizontalPadding,
                     top = 10.dp,
-                    bottom = 16.dp,
+                    bottom = UnifiedSheetTokens.BottomPadding,
                 ),
         ) {
             UnifiedSheetDragHandle()
