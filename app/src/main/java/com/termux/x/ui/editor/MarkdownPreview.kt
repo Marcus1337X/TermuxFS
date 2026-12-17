@@ -20,16 +20,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -176,8 +177,12 @@ internal fun previewText(nodes: List<Node>, open: (String) -> Unit): AnnotatedSt
         }
         if (length == start) return
         val style = when (node.tagName()) {
-            "strong", "b" -> SpanStyle(color = strong, fontWeight = FontWeight.Bold)
-            "i", "em" -> SpanStyle(fontStyle = FontStyle.Italic)
+            "strong", "b" -> SpanStyle(
+                color = strong,
+                fontWeight = FontWeight.Bold,
+                shadow = Shadow(strong, Offset(0.8f, 0f), 0.5f),
+            )
+            "i", "em" -> SpanStyle(textGeometricTransform = TextGeometricTransform(skewX = -0.2f))
             "s", "del", "strike" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
             "u", "ins" -> SpanStyle(textDecoration = TextDecoration.Underline)
             "sup", "sub" -> SpanStyle(fontSize = 0.78.em, baselineShift = if (node.tagName() == "sup") BaselineShift.Superscript else BaselineShift.Subscript)
