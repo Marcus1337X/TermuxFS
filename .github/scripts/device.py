@@ -180,6 +180,28 @@ def media_pixels():
             for x in range(width // 5, width * 4 // 5, 8)]
 
 
+def measure_colors(prefix=""):
+    for ext in ("txt", "html"):
+        file = "colors." + ext
+        name = prefix + ext
+        click(file)
+        find(file)
+        sleep(1)
+        snapshot(name + "-start")
+        shell("dumpsys", "gfxinfo", package, "reset")
+        for start, end in ((1680, 690), (690, 1680)):
+            shell(f"for i in $(seq 1 7); do input swipe 540 {start} 540 {end} 300; sleep 0.3; done")
+            if start > end:
+                snapshot(name + "-middle")
+        sleep(1)
+        stats = shell("dumpsys", "gfxinfo", package)
+        (out / (name + ".txt")).write_text(stats)
+        print(name, stats.split("HISTOGRAM:")[0][-850:], flush=True)
+        snapshot(name + "-end")
+        shell("input", "keyevent", "KEYCODE_BACK")
+        find("/home")
+
+
 def measure_scroll(prefix=""):
     click("媒体浏览与查看.html")
     sleep(3)
@@ -308,6 +330,12 @@ try:
     termux("mkdir", "-p", "files/home/storage", "files/home/work")
     test_media = getenv("TEST_MEDIA") == "true"
     test_scroll = getenv("TEST_SCROLL") == "true"
+    test_colors = getenv("TEST_COLORS") == "true"
+    if test_colors:
+        source = Path(".github/scripts/colors.html").read_bytes()
+        for ext in ("txt", "html"):
+            run(["adb", "shell", f"run-as com.termux sh -c 'cat > files/home/colors.{ext}'"],
+                input=source, check=True)
     if test_media or test_scroll:
         source = Path(".github/scripts/media-preview.html").read_bytes()
         run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/媒体浏览与查看.html'"],
@@ -332,13 +360,14 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
-    if test_scroll:
+    if test_scroll or test_colors:
+        measure = measure_colors if test_colors else measure_scroll
         if baseline.exists():
-            measure_scroll("baseline-")
+            measure("baseline-")
             adb("install", "-r", "TermuxFS.apk")
             shell("am", "start", "-W", "-n", package + "/com.termux.x.MainActivity")
             find("/home")
-        measure_scroll()
+        measure()
         raise SystemExit(0)
     if test_media:
         media_preview()

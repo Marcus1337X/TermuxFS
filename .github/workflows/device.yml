@@ -21,6 +21,10 @@ on:
         description: Measure long-document scrolling
         type: boolean
         default: false
+      colors:
+        description: Compare HTML highlighting with plain text
+        type: boolean
+        default: false
       baseline:
         description: Optional older build for same-device scroll comparison
         required: false
@@ -37,6 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      TEST_COLORS: ${{ inputs.colors }}
       TEST_SCROLL: ${{ inputs.scroll }}
       TEST_MEDIA: ${{ inputs.media }}
       TEST_HTML: ${{ inputs.html }}
@@ -49,7 +54,7 @@ jobs:
           run-id: ${{ inputs.build }}
           name: TermuxFS
       - uses: actions/download-artifact@v7
-        if: inputs.scroll && inputs.baseline != ''
+        if: (inputs.scroll || inputs.colors) && inputs.baseline != ''
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.baseline }}
