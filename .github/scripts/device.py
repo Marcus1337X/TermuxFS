@@ -168,6 +168,18 @@ def html_preview():
     snapshot("returned")
 
 
+def media_pixels():
+    import struct
+    raw = adb("exec-out", "screencap")
+    width, height, fmt = struct.unpack_from("<III", raw)
+    assert fmt in (1, 2)
+    offset = len(raw) - width * height * 4
+    assert offset in (12, 16)
+    pixels = memoryview(raw)[offset:].cast("I")
+    return [pixels[y * width + x] for y in range(height * 3 // 8, height // 2, 8)
+            for x in range(width // 5, width * 4 // 5, 8)]
+
+
 def media_preview():
     print(shell("dumpsys", "webviewupdate"), flush=True)
     click("媒体浏览与查看.html")
@@ -192,10 +204,13 @@ def media_preview():
     shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
     sleep(2)
     snapshot("photo")
+    photo = media_pixels()
     shell("input", "swipe", "810", "960", "240", "960", "400")
     sleep(3)
     snapshot("movie")
-    find("花开延时.mp4")
+    movie = media_pixels()
+    assert len(set(photo)) > 256 and len(set(movie)) > 256
+    assert sum(a != b for a, b in zip(photo, movie)) > len(photo) * 0.8
     click("取消")
     snapshot("closed")
 
