@@ -1,5 +1,6 @@
 package com.termux.x.ui.components
 
+import android.view.inputmethod.InputConnectionWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -19,6 +21,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,6 +87,12 @@ internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
         if (draft == text && query.isEmpty()) query = text.trim()
     }
 
+    fun backspaceOnEmpty(): Boolean {
+        if (!focused || draft.isNotEmpty()) return false
+        close()
+        return true
+    }
+
     fun close() {
         inputMode = false
         focused = false
@@ -98,6 +113,7 @@ internal fun rememberWorkspaceSearch(key: Any): WorkspaceSearch {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun WorkspaceSearchField(
     search: WorkspaceSearch,
@@ -118,29 +134,49 @@ internal fun WorkspaceSearchField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         WorkspaceIconSlot { NotesSearchIcon(AppColors.OnSurfaceVariant, Modifier.size(26.dp)) }
-        BasicTextField(
-            value = search.draft,
-            onValueChange = {
-                search.edit(it)
-                clearSelection()
-            },
-            modifier = Modifier.weight(1f).focusRequester(search.focus)
-                .semantics { contentDescription = label }
-                .onFocusChanged {
-                    search.focusChanged(it.isFocused)
-                    if (it.isFocused) clearSelection()
+        val interceptor = remember(search) {
+            PlatformTextInputInterceptor { request, next ->
+                next.startInputMethod { info ->
+                    object : InputConnectionWrapper(request.createInputConnection(info), false) {
+                        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+                            (beforeLength > 0 && afterLength == 0 && search.backspaceOnEmpty()) ||
+                                super.deleteSurroundingText(beforeLength, afterLength)
+
+                        override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean =
+                            (beforeLength > 0 && afterLength == 0 && search.backspaceOnEmpty()) ||
+                                super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+                    }
+                }
+            }
+        }
+        InterceptPlatformTextInput(interceptor) {
+            BasicTextField(
+                value = search.draft,
+                onValueChange = {
+                    search.edit(it)
+                    clearSelection()
                 },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { search.submit() }),
-            textStyle = TextStyle(
-                color = AppColors.OnSurface,
-                fontFamily = AppColors.UiFontFamily,
-                fontSize = 14.sp,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-            cursorBrush = SolidColor(AppColors.Primary),
-        )
+                modifier = Modifier.weight(1f).focusRequester(search.focus)
+                    .onPreviewKeyEvent {
+                        it.type == KeyEventType.KeyDown && it.key == Key.Backspace && search.backspaceOnEmpty()
+                    }
+                    .semantics { contentDescription = label }
+                    .onFocusChanged {
+                        search.focusChanged(it.isFocused)
+                        if (it.isFocused) clearSelection()
+                    },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { search.submit() }),
+                textStyle = TextStyle(
+                    color = AppColors.OnSurface,
+                    fontFamily = AppColors.UiFontFamily,
+                    fontSize = 14.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                cursorBrush = SolidColor(AppColors.Primary),
+            )
+        }
         Spacer(Modifier.width(6.dp))
         scope()
     }

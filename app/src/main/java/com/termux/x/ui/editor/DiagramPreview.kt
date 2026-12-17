@@ -83,8 +83,9 @@ private fun buildPreviewDocument(source: String, math: Boolean): String {
     val commonStyle = """
         :root{color-scheme:dark;background:#1a1b26;color:#c0caf5;font-family:Maple,monospace}
         *{box-sizing:border-box}html,body{margin:0;background:#1a1b26;color:#c0caf5}
-        body{padding:16px;font-family:Maple,monospace;font-size:14px;overflow:auto}
+        body{padding:6px 10px;font-family:Maple,monospace;font-size:14px;overflow:auto}
         #content{width:max-content;min-width:100%;display:flex;justify-content:center;align-items:flex-start}
+        #content .katex-display{margin:0.35em 0}
         #error:empty{display:none}
         #error{color:#f7768e;white-space:pre-wrap;overflow-wrap:anywhere}
         svg{max-width:100%;height:auto}

@@ -89,6 +89,21 @@ class WorkspaceTest {
         assertEquals("", search.draft)
     }
 
+    @Test fun onlyAnExtraBackspaceInTheEmptyFieldExitsSearch() {
+        var dismissals = 0
+        val search = WorkspaceSearch { dismissals++ }
+        search.focusChanged(true)
+        search.edit("字")
+        assertFalse(search.backspaceOnEmpty())
+        search.edit("")
+        assertTrue(search.waitingForQuery)
+        assertEquals(0, dismissals)
+        assertTrue(search.backspaceOnEmpty())
+        assertFalse(search.active)
+        assertFalse(search.backspaceOnEmpty())
+        assertEquals(1, dismissals)
+    }
+
     @Test fun oneTapOpensReadyResultsAndCancelClearsSearch() = runBlocking {
         val search = WorkspaceSearch {}
         var opened = 0
