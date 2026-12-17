@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 val notesRoot = listOf("editor-storage")
+internal val editorDisplayPath = notesRoot.joinToString("/", prefix = "/")
 val projectsRoot = listOf(FileRules.PROJECT_STORAGE_DIR_NAME)
 private val hiddenHomeDirectories = setOf(projectsRoot.single(), notesRoot.single(), "storage")
 

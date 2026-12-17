@@ -1,7 +1,10 @@
 package com.termux.x
 
+import com.termux.x.ui.components.WorkspaceSearch
 import com.termux.x.ui.components.compactPropertyPath
 import com.termux.x.ui.model.*
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -57,6 +60,33 @@ class WorkspaceTest {
         assertEquals("未分组", state.currentGroupName())
         assertEquals(listOf(personal), state.filteredAndSortedNotes(""))
         assertEquals(listOf(grouped), state.filteredAndSortedNotes("b.md", searchScope = EditSearchScope.Global))
+    }
+
+    @Test fun searchWaitsForInputAndNeverRestoresACancelledQuery() = runBlocking {
+        var dismissals = 0
+        val search = WorkspaceSearch { dismissals++ }
+        search.focused = true
+        assertTrue(search.waitingForQuery)
+        search.edit("old")
+        val pending = launch(start = CoroutineStart.UNDISPATCHED) { search.searchAfterPause() }
+        search.edit("new")
+        assertTrue(search.waitingForQuery)
+        search.searchAfterPause()
+        pending.join()
+        assertEquals("new", search.query)
+        assertEquals(0, dismissals)
+        search.edit("")
+        assertTrue(search.waitingForQuery)
+        search.edit("  README ")
+        search.submit()
+        assertEquals("README", search.query)
+        assertEquals(1, dismissals)
+        search.edit("cancel")
+        val cancelled = launch(start = CoroutineStart.UNDISPATCHED) { search.searchAfterPause() }
+        search.close()
+        cancelled.join()
+        assertEquals("", search.query)
+        assertEquals("", search.draft)
     }
 
     @Test fun fileSearchPublishesEarlyMatchesAndKeepsNestedPaths() = runBlocking {

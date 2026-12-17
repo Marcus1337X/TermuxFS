@@ -93,6 +93,7 @@ import com.termux.x.ui.model.DirectoryPickerPurpose
 import com.termux.x.ui.model.FileEntryType
 import com.termux.x.ui.model.FileNode
 import com.termux.x.visibleEntries
+import com.termux.x.editorDisplayPath
 import com.termux.x.ui.model.FileRules
 import com.termux.x.ui.model.FileToolSection
 import com.termux.x.ui.theme.AppColors
@@ -798,7 +799,7 @@ fun TargetDirectoryPickerSheet(
         visibleEntries(currentSegments, allEntriesInCurrent).filter { it.isDirectory }
     }
     val displayPath = remember(currentSegments) {
-        if (editing) "/editor-storage" else FileRules.toDisplayPath(currentSegments)
+        if (editing) editorDisplayPath else FileRules.toDisplayPath(currentSegments)
     }
     val pinnedLocations = FileRules.pinnedLocations(
         initialSection, fromEditor, systemRoot, atStart = currentSegments == initialRoot,
@@ -886,10 +887,10 @@ fun TargetDirectoryPickerSheet(
                 FilePathBar(
                     section = section,
                     displayPath = displayPath,
-                    canNavigateUp = parentSegments != null,
-                    onClick = {
-                        if (!isExecuting && parentSegments != null) currentSegments = parentSegments
-                    },
+                    canNavigateUp = !isExecuting && parentSegments != null,
+                    onClick = if (!isExecuting && parentSegments != null) {
+                        { currentSegments = parentSegments }
+                    } else null,
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -926,7 +927,6 @@ fun TargetDirectoryPickerSheet(
                                 FileToolSection.SystemStorage -> AppColors.Primary
                             }
                             val label = if (location == FileToolSection.Project) "项目存储" else location.title
-                            val pinnedInteraction = remember { MutableInteractionSource() }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -938,7 +938,8 @@ fun TargetDirectoryPickerSheet(
                                         color = accent.copy(alpha = 0.55f),
                                         shape = UnifiedSheetTokens.CardShape,
                                     )
-                                    .clickable(pinnedInteraction, null, enabled = !isExecuting) {
+                                    .graphicsLayer { alpha = if (isExecuting) 0.38f else 1f }
+                                    .clickable(enabled = !isExecuting) {
                                         val destination = FileRules.toHomeSegments(location, emptyList())
                                         if (location == FileToolSection.SystemStorage) {
                                             openSystemStorage { currentSegments = destination }
@@ -983,7 +984,6 @@ fun TargetDirectoryPickerSheet(
                             items = subDirectories,
                             key = { it.id },
                         ) { dirNode ->
-                            val rowInteraction = remember { MutableInteractionSource() }
                             val dirBadgeTint = if (dirNode.type == FileEntryType.ProjectFolder) {
                                 AppColors.Tertiary
                             } else {
@@ -996,7 +996,8 @@ fun TargetDirectoryPickerSheet(
                                     .clip(UnifiedSheetTokens.CardShape)
                                     .background(AppColors.SurfaceContainerHigh.copy(alpha = 0.55f))
                                     .border(0.85.dp, UnifiedSheetTokens.SubtleBorder, UnifiedSheetTokens.CardShape)
-                                    .clickable(rowInteraction, null, enabled = !isExecuting) {
+                                    .graphicsLayer { alpha = if (isExecuting) 0.38f else 1f }
+                                    .clickable(enabled = !isExecuting) {
                                         currentSegments = currentSegments + dirNode.name
                                     }
                                     .padding(horizontal = 14.dp),

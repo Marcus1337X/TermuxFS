@@ -71,7 +71,6 @@ object UnifiedSheetTokens {
     val SubtleBorder get() = AppColors.OutlineVariant.copy(alpha = 0.72f)
     val InnerCardBg get() = AppColors.SurfaceContainer.copy(alpha = 0.52f)
     val DisabledBg get() = AppColors.SurfaceContainer.copy(alpha = 0.55f)
-    val DisabledText get() = AppColors.OnSurfaceVariant
     val DangerFill get() = AppColors.ErrorContainer
     val DangerAccent get() = AppColors.Error
     val DangerBorder get() = AppColors.Error
@@ -311,10 +310,12 @@ fun SheetSingleActionButton(
     modifier: Modifier = Modifier,
 ) {
     val size = modifier.fillMaxWidth().heightIn(min = UnifiedSheetTokens.ActionButtonHeight)
-    if (isPrimary) {
-        Button(onClick, size, enabled = enabled) { Text(label) }
-    } else {
-        TextButton(onClick, size, enabled = enabled) { Text(label) }
+    PressSurface(size, CircleShape) { button, source ->
+        if (isPrimary) {
+            Button(onClick, button, enabled = enabled, interactionSource = source) { Text(label) }
+        } else {
+            TextButton(onClick, button, enabled = enabled, interactionSource = source) { Text(label) }
+        }
     }
 }
 
@@ -344,21 +345,27 @@ internal fun WorkspaceDialogActions(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(
-            onClick = if (isDanger) onConfirm else onCancel,
-            modifier = Modifier.weight(2f).heightIn(min = UnifiedSheetTokens.ActionButtonHeight),
-            enabled = if (isDanger) confirmEnabled else cancelEnabled,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isDanger) colors.error.copy(alpha = 0.12f) else colors.surfaceContainerHighest,
-                contentColor = if (isDanger) colors.error else colors.onSurface,
-            ),
-        ) { Text(if (isDanger) confirmLabel else cancelLabel) }
-        Button(
-            onClick = if (isDanger) onCancel else onConfirm,
-            modifier = Modifier.weight(3f).heightIn(min = UnifiedSheetTokens.ActionButtonHeight),
-            enabled = if (isDanger) cancelEnabled else confirmEnabled,
-            shape = CircleShape,
-        ) { Text(if (isDanger) cancelLabel else confirmLabel) }
+        PressSurface(Modifier.weight(2f).heightIn(min = UnifiedSheetTokens.ActionButtonHeight), CircleShape) { button, source ->
+            Button(
+                onClick = if (isDanger) onConfirm else onCancel,
+                modifier = button,
+                interactionSource = source,
+                enabled = if (isDanger) confirmEnabled else cancelEnabled,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isDanger) colors.error.copy(alpha = 0.12f) else colors.surfaceContainerHighest,
+                    contentColor = if (isDanger) colors.error else colors.onSurface,
+                ),
+            ) { Text(if (isDanger) confirmLabel else cancelLabel) }
+        }
+        PressSurface(Modifier.weight(3f).heightIn(min = UnifiedSheetTokens.ActionButtonHeight), CircleShape) { button, source ->
+            Button(
+                onClick = if (isDanger) onCancel else onConfirm,
+                modifier = button,
+                interactionSource = source,
+                enabled = if (isDanger) cancelEnabled else confirmEnabled,
+                shape = CircleShape,
+            ) { Text(if (isDanger) cancelLabel else confirmLabel) }
+        }
     }
 }

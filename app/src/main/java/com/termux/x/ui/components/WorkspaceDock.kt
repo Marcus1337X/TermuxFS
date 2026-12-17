@@ -1,12 +1,9 @@
 package com.termux.x.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -18,10 +15,8 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,7 +45,7 @@ internal fun DockDivider() {
 }
 
 @Composable
-private fun DockItem(
+internal fun DockItem(
     label: String,
     tint: Color,
     modifier: Modifier,
@@ -192,11 +187,6 @@ private fun DockAction(
     enabled: Boolean = true,
     icon: @Composable (Color, Modifier) -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        if (pressed) 0.88f else 1f, tween(if (pressed) 80 else 160), label = "快捷操作",
-    )
     Box(modifier) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
@@ -204,13 +194,11 @@ private fun DockAction(
             state = rememberTooltipState(),
         ) {
             Box(
-                Modifier.fillMaxSize().clickable(interaction, null, enabled = enabled, role = Role.Button, onClick = onClick)
+                Modifier.fillMaxSize().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                     .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.scale(scale)) {
-                    icon(if (enabled) tint else UnifiedSheetTokens.DisabledText, Modifier.size(24.dp))
-                }
+                icon(if (enabled) tint else tint.copy(alpha = 0.38f), Modifier.size(24.dp))
             }
         }
     }

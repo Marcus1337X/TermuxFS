@@ -98,9 +98,11 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.termux.x.R
+import com.termux.x.editorDisplayPath
 import com.termux.x.ui.model.EditSearchScope
 import com.termux.x.ui.model.EntrySortOrder
 import com.termux.x.ui.model.FileRules
+import com.termux.x.ui.model.FileToolSection
 import com.termux.x.ui.model.FileViewMode
 import com.termux.x.ui.model.NoteGroup
 import com.termux.x.ui.model.NoteItem
@@ -176,10 +178,10 @@ internal fun NotesToolScreen(
         if (searchScope == EditSearchScope.Global) storeState.notes
         else storeState.notes.filter { it.groupId == storeState.selectedGroupId }
     }
-    var contentMatches by remember(searchQuery, searchNotes, search.submission) { mutableStateOf(emptySet<String>()) }
-    var searchPending by remember(searchQuery, searchNotes, search.submission) { mutableStateOf(searchQuery.isNotBlank()) }
+    var contentMatches by remember(searchQuery, searchNotes) { mutableStateOf(emptySet<String>()) }
+    var searchPending by remember(searchQuery, searchNotes) { mutableStateOf(searchQuery.isNotBlank()) }
     val toastContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(searchQuery, searchNotes, search.submission) {
+    LaunchedEffect(searchQuery, searchNotes) {
         if (searchQuery.isBlank()) return@LaunchedEffect
         try {
             onSearchContent(searchNotes, searchQuery.trim()).collect { contentMatches = it }
@@ -276,13 +278,10 @@ internal fun NotesToolScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
-                val toggleInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(48.dp).clip(RoundedCornerShape(6.dp))
                         .clickable(
-                            interactionSource = toggleInteraction,
-                            indication = androidx.compose.material3.ripple(),
                             onClick = {
                                 viewMode = if (viewMode == FileViewMode.List) {
                                     FileViewMode.Grid
@@ -329,13 +328,20 @@ internal fun NotesToolScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(2.dp))
+        FilePathBar(
+            section = FileToolSection.Directory,
+            displayPath = editorDisplayPath,
+            canNavigateUp = false,
+            modifier = Modifier.padding(horizontal = WorkspaceMargin),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
 
         WorkspaceSearchField(search, "搜索文件名或正文", { onSelectedNoteIdsChange(emptySet()) }) {
             val isGlobalScope = searchScope == EditSearchScope.Global
             ScopeToggleChip(
                 label = searchScope.label,
-                accent = AppColors.Primary,
+                highlighted = isGlobalScope,
                 onClick = {
                     searchScope = if (isGlobalScope) EditSearchScope.InGroup else EditSearchScope.Global
                     onSelectedNoteIdsChange(emptySet())
@@ -364,6 +370,7 @@ internal fun NotesToolScreen(
                     },
                 ),
         ) {
+            if (search.waitingForQuery && !isSelectionMode) return@Box
             if (displayedNotes.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -398,7 +405,6 @@ internal fun NotesToolScreen(
                     }
                     val isContentOnlyMatch = trimmedQuery.isNotEmpty() &&
                         !note.name.contains(trimmedQuery, ignoreCase = true)
-                    val itemInteraction = remember { MutableInteractionSource() }
 
                     Row(
                         modifier = Modifier
@@ -412,8 +418,6 @@ internal fun NotesToolScreen(
                                 },
                             )
                             .combinedClickable(
-                                interactionSource = itemInteraction,
-                                indication = androidx.compose.material3.ripple(),
                                 onClick = {
                                     if (isSelectionMode) {
                                         toggleSelect(note.id)
@@ -564,8 +568,7 @@ internal fun NotesToolScreen(
                             for (note in rowNotes) {
                                 key(note.id) {
                                     val isSelected = note.id in selectedNoteIds
-                                    val itemInteraction = remember { MutableInteractionSource() }
-                                    Column(
+                                                    Column(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 112.dp)
@@ -573,8 +576,6 @@ internal fun NotesToolScreen(
                                             .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
                                             .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
                                             .combinedClickable(
-                                                interactionSource = itemInteraction,
-                                                indication = androidx.compose.material3.ripple(),
                                                 onClick = {
                                                     if (isSelectionMode) {
                                                         toggleSelect(note.id)
@@ -1086,7 +1087,6 @@ private fun SwipeableGroupCapsuleRow(
 
     val revealProgress = (revealPx.value / maxRevealPx).coerceIn(0f, 1f)
     val currentEndPaddingDp = with(density) { revealPx.value.toDp() }
-    val rowInteraction = remember { MutableInteractionSource() }
 
     Box(
         modifier = Modifier
@@ -1131,7 +1131,6 @@ private fun SwipeableGroupCapsuleRow(
                 horizontalArrangement = Arrangement.spacedBy(actionGapDp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val renameInteraction = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier
                         .width(actionWidthDp)
@@ -1139,7 +1138,7 @@ private fun SwipeableGroupCapsuleRow(
                         .clip(CircleShape)
                         .background(AppColors.SurfaceContainer)
                         .border(1.dp, AppColors.OutlineVariant, CircleShape)
-                        .clickable(renameInteraction, null, onClick = onRenameClick),
+                        .clickable(onClick = onRenameClick),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1159,14 +1158,13 @@ private fun SwipeableGroupCapsuleRow(
                     )
                 }
 
-                val delInteraction = remember { MutableInteractionSource() }
                 Column(
                     modifier = Modifier
                         .width(actionWidthDp)
                         .fillMaxHeight()
                         .clip(CircleShape)
                         .background(AppColors.ErrorContainer)
-                        .clickable(delInteraction, null, onClick = onDeleteClick),
+                        .clickable(onClick = onDeleteClick),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1199,7 +1197,7 @@ private fun SwipeableGroupCapsuleRow(
                     color = if (isSelected) AppColors.Primary else AppColors.OutlineVariant,
                     shape = CircleShape,
                 )
-                .clickable(rowInteraction, null, onClick = onClick)
+                .clickable(onClick = onClick)
                 .padding(1.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1516,7 +1514,6 @@ fun MoveNotesGroupSheet(
     onSelectTargetGroup: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val defaultInteraction = remember { MutableInteractionSource() }
     val groupsScrollState = rememberScrollState()
 
     AdaptiveBottomSheet(onDismiss = onDismiss, extraLift = UnifiedSheetTokens.DialogLift) { requestDismiss ->
@@ -1530,7 +1527,7 @@ fun MoveNotesGroupSheet(
                 .clip(UnifiedSheetTokens.CardShape)
                 .background(AppColors.SurfaceContainerHigh.copy(alpha = 0.72f))
                 .border(1.dp, AppColors.Primary.copy(alpha = 0.85f), UnifiedSheetTokens.CardShape)
-                .clickable(defaultInteraction, null) { onSelectTargetGroup(NoteGroup.UNGROUPED_ID) }
+                .clickable { onSelectTargetGroup(NoteGroup.UNGROUPED_ID) }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1562,7 +1559,6 @@ fun MoveNotesGroupSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (group in groups) {
-                    val interaction = remember(group.id) { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1570,7 +1566,7 @@ fun MoveNotesGroupSheet(
                             .clip(UnifiedSheetTokens.CardShape)
                             .background(UnifiedSheetTokens.InnerCardBg)
                             .border(1.dp, UnifiedSheetTokens.SubtleBorder, UnifiedSheetTokens.CardShape)
-                            .clickable(interaction, null) { onSelectTargetGroup(group.id) }
+                            .clickable { onSelectTargetGroup(group.id) }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

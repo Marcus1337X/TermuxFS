@@ -13,10 +13,12 @@ internal object EditorFont {
     var cached: Typeface? = null
         private set
 
+    fun cachedFile(context: Context) = File(context.codeCacheDir, "maple-mono-62a707a1.ttf")
+
     @Synchronized
     fun load(context: Context): Typeface {
         cached?.let { return it }
-        val file = File(context.codeCacheDir, "maple-mono-62a707a1.ttf")
+        val file = cachedFile(context)
         if (!file.exists()) {
             val temp = File.createTempFile("maple", ".tmp", context.codeCacheDir)
             try {

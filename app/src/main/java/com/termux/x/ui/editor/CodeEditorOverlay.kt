@@ -146,6 +146,8 @@ import kotlin.math.roundToInt
 @Composable
 fun CodeEditorOverlay(
     documentId: String,
+    storage: com.termux.x.Storage,
+    documentPath: List<String>,
     fileName: String,
     initialContent: String,
     editorPrefs: EditorPreferences,
@@ -1157,12 +1159,24 @@ fun CodeEditorOverlay(
         }
 
         if (showPreview) {
-            EditorPreviewOverlay(
-                fileName = fileName,
-                previewKind = previewKind,
-                content = canonicalFullText(),
-                onClose = { showPreview = false },
-            )
+            val closePreview = { showPreview = false }
+            if (previewKind == EditorPreviewKind.Markdown) {
+                MarkdownPreview(
+                    content = canonicalFullText(),
+                    storage = storage,
+                    path = documentPath,
+                    font = editorFontFamily,
+                    dirty = isDirty,
+                    onClose = closePreview,
+                )
+            } else {
+                WebPreviewOverlay(
+                    fileName = fileName,
+                    previewKind = previewKind,
+                    content = canonicalFullText(),
+                    onClose = closePreview,
+                )
+            }
         }
 
         if (showUnsavedConfirm) {
@@ -1205,12 +1219,13 @@ fun CodeEditorOverlay(
 }
 
 @Composable
-private fun EditorTopHeader(
+internal fun EditorTopHeader(
     fileName: String,
     currentLine: Int,
     currentCol: Int,
     totalLines: Int,
     isDirty: Boolean,
+    subtitle: String? = null,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -1247,7 +1262,7 @@ private fun EditorTopHeader(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "行 $currentLine/$totalLines 列 $currentCol",
+                    text = subtitle ?: "行 $currentLine/$totalLines 列 $currentCol",
                     style = TextStyle(
                         color = EditorColors.TextMuted,
                         fontFamily = EditorColors.UiFontFamily,
@@ -1970,7 +1985,7 @@ private data class ConsoleLogEntry(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun EditorPreviewOverlay(
+private fun WebPreviewOverlay(
     fileName: String,
     previewKind: EditorPreviewKind,
     content: String,
@@ -2030,10 +2045,9 @@ private fun EditorPreviewOverlay(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = when (previewKind) {
-                        EditorPreviewKind.Markdown -> "Markdown 原生渲染"
                         EditorPreviewKind.Html -> "HTML 实时渲染"
                         EditorPreviewKind.JavaScript -> "JS 脚本控制台执行"
-                        EditorPreviewKind.None -> ""
+                        EditorPreviewKind.Markdown, EditorPreviewKind.None -> ""
                     },
                     style = TextStyle(
                         color = EditorColors.TextSecondary,
@@ -2090,7 +2104,7 @@ private fun EditorPreviewOverlay(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "刷新",
+                    text = if (previewKind == EditorPreviewKind.JavaScript) "运行" else "刷新",
                     style = TextStyle(
                         color = EditorColors.AccentBlue,
                         fontFamily = FontFamily.Monospace,
@@ -2108,175 +2122,162 @@ private fun EditorPreviewOverlay(
                 .background(EditorColors.SurfaceContainer),
         )
 
-        if (previewKind == EditorPreviewKind.Markdown) {
-            val blocks = remember(content, refreshSeed) { parseMarkdownBlocks(content) }
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(blocks) { block ->
-                    MarkdownBlockView(block = block)
-                }
-            }
-        } else {
-            val htmlPayload = remember(content, previewKind, refreshSeed) {
-                buildSandboxedPreviewHtml(previewKind, content)
-            }
-            val coroutineScope = rememberCoroutineScope()
-            var webViewRef by remember { mutableStateOf<WebView?>(null) }
+        val htmlPayload = remember(content, previewKind, refreshSeed) {
+            buildSandboxedPreviewHtml(previewKind, content)
+        }
+        val coroutineScope = rememberCoroutineScope()
+        var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-            DisposableEffect(Unit) {
-                onDispose {
-                    webViewRef?.destroy()
-                    webViewRef = null
-                }
+        DisposableEffect(Unit) {
+            onDispose {
+                webViewRef?.destroy()
+                webViewRef = null
             }
+        }
 
-            AndroidView(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        setBackgroundColor(AndroidColor.parseColor("#262B35"))
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = false
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val host = request?.url?.host
-                                return host != "preview.termux.local"
-                            }
-
-                            override fun shouldInterceptRequest(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                            ): WebResourceResponse? {
-                                val uri = request?.url ?: return null
-                                if (uri.scheme == "data" || uri.host == "preview.termux.local") {
-                                    return null
-                                }
-                                return WebResourceResponse(
-                                    "text/plain",
-                                    "UTF-8",
-                                    403,
-                                    "Blocked",
-                                    emptyMap(),
-                                    ByteArrayInputStream(ByteArray(0)),
-                                )
-                            }
+        AndroidView(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    setBackgroundColor(AndroidColor.parseColor("#262B35"))
+                    settings.blockNetworkLoads = true
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = false
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val host = request?.url?.host
+                            return host != "preview.termux.local"
                         }
-                        webChromeClient = WebChromeClient()
-                        addJavascriptInterface(
-                            object {
-                                @JavascriptInterface
-                                fun postLog(level: String, message: String) {
-                                    coroutineScope.launch(Dispatchers.Main) {
-                                        if (consoleLogs.size >= 200) consoleLogs.removeAt(0)
-                                        consoleLogs.add(ConsoleLogEntry(level, message))
-                                    }
-                                }
-                            },
-                            "TermuxXConsole",
-                        )
-                        webViewRef = this
-                        loadDataWithBaseURL("https://preview.termux.local/", htmlPayload, "text/html", "UTF-8", null)
-                    }
-                },
-                update = { view ->
-                    if (view.tag != refreshSeed) {
-                        view.tag = refreshSeed
-                        view.loadDataWithBaseURL("https://preview.termux.local/", htmlPayload, "text/html", "UTF-8", null)
-                    }
-                },
-            )
 
-            AnimatedVisibility(visible = showConsole) {
-                Column(
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                        ): WebResourceResponse? {
+                            val uri = request?.url ?: return null
+                            if (uri.scheme == "data" || uri.host == "preview.termux.local") {
+                                return null
+                            }
+                            return WebResourceResponse(
+                                "text/plain",
+                                "UTF-8",
+                                403,
+                                "Blocked",
+                                emptyMap(),
+                                ByteArrayInputStream(ByteArray(0)),
+                            )
+                        }
+                    }
+                    webChromeClient = WebChromeClient()
+                    addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun postLog(level: String, message: String) {
+                                coroutineScope.launch(Dispatchers.Main) {
+                                    if (consoleLogs.size >= 200) consoleLogs.removeAt(0)
+                                    consoleLogs.add(ConsoleLogEntry(level, message))
+                                }
+                            }
+                        },
+                        "TermuxXConsole",
+                    )
+                    webViewRef = this
+                    tag = refreshSeed
+                    loadDataWithBaseURL("https://preview.termux.local/", htmlPayload, "text/html", "UTF-8", null)
+                }
+            },
+            update = { view ->
+                if (view.tag != refreshSeed) {
+                    view.tag = refreshSeed
+                    view.loadDataWithBaseURL("https://preview.termux.local/", htmlPayload, "text/html", "UTF-8", null)
+                }
+            },
+        )
+
+        AnimatedVisibility(visible = showConsole) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .background(EditorColors.SurfaceContainer)
+                    .border(1.dp, EditorColors.SurfaceBorder),
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp)
-                        .background(EditorColors.SurfaceContainer)
-                        .border(1.dp, EditorColors.SurfaceBorder),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Text(
+                        text = "控制台",
+                        style = TextStyle(
+                            color = EditorColors.AccentBlue,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                    )
+                    val clearInteraction = remember { MutableInteractionSource() }
+                    Text(
+                        text = "清空",
+                        modifier = Modifier.clickable(clearInteraction, null) { consoleLogs.clear() },
+                        style = TextStyle(
+                            color = EditorColors.TextSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(EditorColors.SurfaceContainer),
+                )
+                if (consoleLogs.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "控制台",
-                            style = TextStyle(
-                                color = EditorColors.AccentBlue,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                        )
-                        val clearInteraction = remember { MutableInteractionSource() }
-                        Text(
-                            text = "清空",
-                            modifier = Modifier.clickable(clearInteraction, null) { consoleLogs.clear() },
+                            text = "暂无输出",
                             style = TextStyle(
                                 color = EditorColors.TextSecondary,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                             ),
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(EditorColors.SurfaceContainer),
-                    )
-                    if (consoleLogs.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(consoleLogs) { entry ->
+                            val levelColor = when (entry.level) {
+                                "error" -> EditorColors.DangerAccent
+                                "warn" -> previewHighlighter.palette.stringLiteral
+                                else -> EditorColors.TextPrimary
+                            }
                             Text(
-                                text = "暂无输出",
+                                text = "[${entry.level}] ${entry.message}",
                                 style = TextStyle(
-                                    color = EditorColors.TextSecondary,
+                                    color = levelColor,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 12.sp,
+                                    lineHeight = 17.sp,
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 ),
                             )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            items(consoleLogs) { entry ->
-                                val levelColor = when (entry.level) {
-                                    "error" -> EditorColors.DangerAccent
-                                    "warn" -> previewHighlighter.palette.stringLiteral
-                                    else -> EditorColors.TextPrimary
-                                }
-                                Text(
-                                    text = "[${entry.level}] ${entry.message}",
-                                    style = TextStyle(
-                                        color = levelColor,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        lineHeight = 17.sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                    ),
-                                )
-                            }
                         }
                     }
                 }
@@ -2347,184 +2348,6 @@ private fun buildSandboxedPreviewHtml(kind: EditorPreviewKind, raw: String): Str
         }
     }
     return "<!DOCTYPE html><html><head><meta charset=\"UTF-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />$consoleBridge</head><body>$raw</body></html>"
-}
-
-@Composable
-private fun MarkdownBlockView(block: MarkdownBlock) {
-    when (block) {
-        is MarkdownBlock.Heading -> {
-            val fontSize = when (block.level) {
-                1 -> 22.sp
-                2 -> 18.sp
-                3 -> 16.sp
-                else -> 14.5.sp
-            }
-            Text(
-                text = buildMarkdownInlineText(block.text),
-                style = TextStyle(
-                    color = EditorColors.AccentBlue,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = fontSize,
-                    fontWeight = FontWeight.SemiBold,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
-        }
-        is MarkdownBlock.CodeBlock -> {
-            val highlighted = remember(block.code, block.language) {
-                previewHighlighter.highlight(block.code, block.language)
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(EditorColors.SurfaceContainer.copy(alpha = 0.55f))
-                    .border(1.dp, EditorColors.SubtleBorder, RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-            ) {
-                Text(
-                    text = block.languageLabel,
-                    style = TextStyle(
-                        color = EditorColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = highlighted,
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    style = TextStyle(
-                        color = EditorColors.TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.5.sp,
-                        lineHeight = 19.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-        }
-        is MarkdownBlock.Quote -> {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(EditorColors.InnerCardBg)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(20.dp)
-                        .clip(CircleShape)
-                        .background(EditorColors.AccentBlue),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = buildMarkdownInlineText(block.text),
-                    style = TextStyle(
-                        color = EditorColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-        }
-        is MarkdownBlock.TaskItem -> {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(16.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(
-                            if (block.checked) EditorColors.SurfaceContainer else Color.Transparent,
-                        )
-                        .border(
-                            1.dp,
-                            if (block.checked) EditorColors.AccentBlue else EditorColors.SubtleBorder,
-                            RoundedCornerShape(4.dp),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (block.checked) {
-                        Text(
-                            text = "✓",
-                            style = TextStyle(
-                                color = EditorColors.AccentBlue,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                        )
-                    }
-                }
-                Text(
-                    text = buildMarkdownInlineText(block.text),
-                    style = TextStyle(
-                        color = EditorColors.TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.5.sp,
-                        lineHeight = 20.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-        }
-        is MarkdownBlock.BulletItem -> {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = block.bullet,
-                    style = TextStyle(
-                        color = EditorColors.AccentBlue,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.5.sp,
-                        lineHeight = 20.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-                Text(
-                    text = buildMarkdownInlineText(block.text),
-                    style = TextStyle(
-                        color = EditorColors.TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.5.sp,
-                        lineHeight = 20.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-        }
-        MarkdownBlock.Divider -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(EditorColors.SurfaceContainer),
-            )
-        }
-        is MarkdownBlock.Paragraph -> {
-            Text(
-                text = buildMarkdownInlineText(block.text),
-                style = TextStyle(
-                    color = EditorColors.TextPrimary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.5.sp,
-                    lineHeight = 21.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-            )
-        }
-    }
 }
 
 @Composable

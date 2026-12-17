@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -45,7 +46,9 @@ class MainActivity : ComponentActivity() {
                 var document by remember { mutableStateOf<Document?>(null) }
                 Box(Modifier.fillMaxSize().background(AppColors.Surface)) {
                     Box(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
-                        Workspace(document) { document = it }
+                        CompositionLocalProvider(LocalIndication provides WorkspacePress) {
+                            Workspace(document) { document = it }
+                        }
                     }
                     if (document != null) {
                         Spacer(
@@ -248,7 +251,11 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             Spacer(Modifier.height(20.dp))
             Text("TermuxFS", style = MaterialTheme.typography.headlineMedium, color = AppColors.OnSurface)
             Text(failure ?: "从侧栏选择 Termux 主目录", Modifier.padding(vertical = 20.dp), color = AppColors.OnSurfaceVariant)
-            Button(onClick = { authorize.launch(null) }) { Text("授权 Termux 主目录") }
+            PressSurface(Modifier, ButtonDefaults.shape) { modifier, interaction ->
+                Button(onClick = { authorize.launch(null) }, modifier = modifier, interactionSource = interaction) {
+                    Text("授权 Termux 主目录")
+                }
+            }
         }
         return
     }
@@ -388,7 +395,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
     }
     if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
     document?.let { file ->
-        CodeEditorOverlay(file.path.joinToString("/"), file.path.last(), file.text, settings,
+        CodeEditorOverlay(file.path.joinToString("/"), storage, file.path, file.path.last(), file.text, settings,
             {}, {},
             { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
             { onDocumentChange(null); revision++ })

@@ -43,6 +43,8 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
+    implementation("org.commonmark:commonmark-ext-github:0.33.0")
+    implementation("org.jsoup:jsoup:1.21.2")
     implementation("org.tukaani:xz:1.10")
     testImplementation("junit:junit:4.13.2")
 }

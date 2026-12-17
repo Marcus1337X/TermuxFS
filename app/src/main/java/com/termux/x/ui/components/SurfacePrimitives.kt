@@ -3,7 +3,6 @@ package com.termux.x.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,19 +116,17 @@ internal fun <T> LazyGroupedCardList(
 @Composable
 internal fun ScopeToggleChip(
     label: String,
-    accent: Color,
+    highlighted: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    height: Dp = 28.dp,
-    onClickLabel: String? = null,
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val accent = if (highlighted) AppColors.Primary else AppColors.OnSurfaceVariant
+    val background = if (highlighted) accent.copy(alpha = 0.16f) else AppColors.SurfaceContainer.copy(alpha = 0.55f)
     Box(
-        modifier = modifier
-            .height(height)
+        modifier = Modifier
+            .height(28.dp)
             .clip(CircleShape)
-            .background(accent.copy(alpha = 0.15f))
-            .clickable(interaction, null, onClickLabel = onClickLabel, onClick = onClick)
+            .background(background)
+            .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -140,7 +136,7 @@ internal fun ScopeToggleChip(
                 color = accent,
                 fontFamily = AppColors.UiFontFamily,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
             maxLines = 1,

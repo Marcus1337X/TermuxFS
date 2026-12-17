@@ -137,7 +137,7 @@ internal fun FileToolScreen(
         val filtered = if (typeFilter == FileTypeFilter.All) directoryEntries else directoryEntries.filter(typeFilter::matches)
         FileRules.sortNodes(filtered, sortOrder)
     }
-    val searchInputs = arrayOf(filesRevision, currentHomeSegments, search.submission, searchQuery, searchExcludeMode, typeFilter)
+    val searchInputs = arrayOf(filesRevision, currentHomeSegments, searchQuery, searchExcludeMode, typeFilter)
     var searchHits by remember(*searchInputs) { mutableStateOf(emptyList<FileSearchHit>()) }
     var searchPending by remember(*searchInputs) { mutableStateOf(isSearching) }
     var fileIndexError by remember(*searchInputs) { mutableStateOf<String?>(null) }
@@ -278,12 +278,10 @@ internal fun FileToolScreen(
             section = section,
             displayPath = displayPath,
             canNavigateUp = sectionPath.isNotEmpty(),
-            onClick = {
-                if (isSelectionMode) {
-                    onSelectedIdsChange(emptySet())
-                } else if (sectionPath.isNotEmpty()) {
-                    navigateUp()
-                }
+            onClick = when {
+                isSelectionMode -> { { onSelectedIdsChange(emptySet()) } }
+                sectionPath.isNotEmpty() -> ::navigateUp
+                else -> null
             },
             modifier = Modifier.padding(horizontal = WorkspaceMargin),
         )
@@ -291,42 +289,14 @@ internal fun FileToolScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         WorkspaceSearchField(search, "搜索文件或目录", { onSelectedIdsChange(emptySet()) }) {
-            val excludeInteraction = remember { MutableInteractionSource() }
-            val excludeAccent = when (searchExcludeMode) {
-                FileSearchExcludeMode.None -> AppColors.OnSurfaceVariant
-                FileSearchExcludeMode.ExcludeDirectories -> AppColors.Primary
-                FileSearchExcludeMode.ExcludeFiles -> AppColors.Primary
-            }
-            Box(
-                modifier = Modifier
-                    .height(28.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (searchExcludeMode == FileSearchExcludeMode.None) {
-                            AppColors.SurfaceContainer.copy(alpha = 0.55f)
-                        } else {
-                            excludeAccent.copy(alpha = 0.16f)
-                        },
-                    )
-                    .clickable(excludeInteraction, null) {
-                        searchExcludeMode = searchExcludeMode.next()
-                        onSelectedIdsChange(emptySet())
-                    }
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = searchExcludeMode.label,
-                    style = TextStyle(
-                        color = excludeAccent,
-                        fontFamily = AppColors.UiFontFamily,
-                        fontSize = 12.sp,
-                        fontWeight = if (searchExcludeMode == FileSearchExcludeMode.None) FontWeight.Medium else FontWeight.SemiBold,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    maxLines = 1,
-                )
-            }
+            ScopeToggleChip(
+                label = searchExcludeMode.label,
+                highlighted = searchExcludeMode != FileSearchExcludeMode.None,
+                onClick = {
+                    searchExcludeMode = searchExcludeMode.next()
+                    onSelectedIdsChange(emptySet())
+                },
+            )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -350,6 +320,7 @@ internal fun FileToolScreen(
                     },
                 ),
         ) {
+            if (search.waitingForQuery && !isSelectionMode) return@Box
             if (displayedEntries.isEmpty() && (isSearching || !directoryLoading)) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -383,7 +354,6 @@ internal fun FileToolScreen(
                             ),
                         )
                         if (!searchPending && typeFilter != FileTypeFilter.All) {
-                            val resetInteraction = remember { MutableInteractionSource() }
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
@@ -393,7 +363,7 @@ internal fun FileToolScreen(
                                         AppColors.Primary.copy(alpha = 0.55f),
                                         CircleShape,
                                     )
-                                    .clickable(resetInteraction, null) {
+                                    .clickable {
                                         onTypeFilterChange(FileTypeFilter.All)
                                     }
                                     .padding(horizontal = 14.dp, vertical = 6.dp),
@@ -543,13 +513,10 @@ private fun FileToolTopHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            val toggleInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .size(48.dp).clip(RoundedCornerShape(6.dp))
                     .clickable(
-                        interactionSource = toggleInteraction,
-                        indication = androidx.compose.material3.ripple(),
                         role = androidx.compose.ui.semantics.Role.Button,
                         onClick = onToggleViewMode,
                     ).semantics { contentDescription = if (viewMode == FileViewMode.List) "网格视图" else "列表视图" },
@@ -591,7 +558,6 @@ fun FileTypeFilterDropdownButton(
     val density = LocalDensity.current
     val menuShape = remember { RoundedCornerShape(8.dp) }
     val itemShape = remember { RoundedCornerShape(5.dp) }
-    val buttonInteraction = remember { MutableInteractionSource() }
     val popupOffsetYPx = remember(density) { with(density) { 42.dp.roundToPx() } }
 
     val isFiltered = selectedFilter != FileTypeFilter.All
@@ -605,11 +571,7 @@ fun FileTypeFilterDropdownButton(
         Box(
             modifier = Modifier
                 .size(48.dp).clip(RoundedCornerShape(6.dp))
-                .clickable(
-                    interactionSource = buttonInteraction,
-                    indication = androidx.compose.material3.ripple(),
-                    onClick = { expanded = !expanded },
-                )
+                .clickable { expanded = !expanded }
                 .semantics { contentDescription = "筛选模式：${selectedFilter.label}" },
             contentAlignment = Alignment.Center,
         ) {
@@ -661,7 +623,6 @@ fun FileTypeFilterDropdownButton(
                         }
                         for (option in groupItems) {
                             val isSelected = option == selectedFilter
-                            val rowInteraction = remember { MutableInteractionSource() }
                             val semanticColor = when (option) {
                                 FileTypeFilter.All -> AppColors.Primary
                                 FileTypeFilter.Image -> AppColors.Primary
@@ -685,10 +646,7 @@ fun FileTypeFilterDropdownButton(
                                             Color.Transparent
                                         },
                                     )
-                                    .clickable(
-                                        interactionSource = rowInteraction,
-                                        indication = null,
-                                    ) {
+                                    .clickable {
                                         onSelectFilter(option)
                                         expanded = false
                                     }
@@ -781,7 +739,6 @@ fun EntrySortDropdownButton(
     val density = LocalDensity.current
     val menuShape = remember { RoundedCornerShape(8.dp) }
     val itemShape = remember { RoundedCornerShape(5.dp) }
-    val buttonInteraction = remember { MutableInteractionSource() }
     val popupOffsetYPx = remember(density) { with(density) { 42.dp.roundToPx() } }
 
     val iconTint = if (expanded || selectedOrder != EntrySortOrder.NewestFirst) {
@@ -794,11 +751,7 @@ fun EntrySortDropdownButton(
         Box(
             modifier = Modifier
                 .size(48.dp).clip(RoundedCornerShape(6.dp))
-                .clickable(
-                    interactionSource = buttonInteraction,
-                    indication = androidx.compose.material3.ripple(),
-                    onClick = { expanded = !expanded },
-                )
+                .clickable { expanded = !expanded }
                 .semantics { contentDescription = "排序方式：${selectedOrder.label}" },
             contentAlignment = Alignment.Center,
         ) {
@@ -844,7 +797,6 @@ fun EntrySortDropdownButton(
                         }
                         for (option in groupItems) {
                             val isSelected = option == selectedOrder
-                            val rowInteraction = remember { MutableInteractionSource() }
                             val semanticColor = when (option) {
                                 EntrySortOrder.NewestFirst, EntrySortOrder.OldestFirst -> AppColors.Primary
                                 EntrySortOrder.NameAsc, EntrySortOrder.NameDesc -> AppColors.Tertiary
@@ -864,10 +816,7 @@ fun EntrySortDropdownButton(
                                             Color.Transparent
                                         },
                                     )
-                                    .clickable(
-                                        interactionSource = rowInteraction,
-                                        indication = null,
-                                    ) {
+                                    .clickable {
                                         onSelectOrder(option)
                                         expanded = false
                                     }
@@ -932,10 +881,10 @@ fun FilePathBar(
     section: FileToolSection,
     displayPath: String,
     canNavigateUp: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
+    val navigation = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
     val badgeTint = when (section) {
         FileToolSection.Directory -> AppColors.Primary
         FileToolSection.Project -> AppColors.Tertiary
@@ -947,11 +896,7 @@ fun FilePathBar(
             .fillMaxWidth()
             .height(44.dp)
             .explorerField()
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
-                onClick = onClick,
-            )
+            .then(navigation)
             .padding(start = WorkspaceInset, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -980,12 +925,13 @@ fun FilePathBar(
             overflow = TextOverflow.MiddleEllipsis,
         )
 
-        Spacer(modifier = Modifier.width(8.dp))
-
-        ChevronRightSmallIcon(
-            color = AppColors.OnSurfaceVariant,
-            modifier = Modifier.size(14.dp),
-        )
+        if (onClick != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            ChevronRightSmallIcon(
+                color = AppColors.OnSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }
 
@@ -1004,7 +950,6 @@ private fun FileListContent(
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         LazyGroupedCardList(entries, key = { it.id }) { node ->
             val isSelected = node.id in selectedIds
-            val interactionSource = remember { MutableInteractionSource() }
 
             Row(
                 modifier = Modifier
@@ -1018,8 +963,6 @@ private fun FileListContent(
                         },
                     )
                     .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = androidx.compose.material3.ripple(),
                         onClick = { onItemClick(node) },
                         onLongClick = { onItemLongClick(node) },
                     )
@@ -1140,7 +1083,6 @@ private fun FileGridContent(
                         val node = entries[index]
                         key(node.id) {
                             val isSelected = node.id in selectedIds
-                            val interactionSource = remember { MutableInteractionSource() }
 
                             Column(
                                 modifier = Modifier
@@ -1150,8 +1092,6 @@ private fun FileGridContent(
                                     .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
                                     .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
                                     .combinedClickable(
-                                        interactionSource = interactionSource,
-                                        indication = androidx.compose.material3.ripple(),
                                         onClick = { onItemClick(node) },
                                         onLongClick = { onItemLongClick(node) },
                                     )
@@ -1385,14 +1325,19 @@ fun CreateFileEntryModal(
             Spacer(modifier = Modifier.height(12.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(FileEntryType.File, FileEntryType.Folder).forEachIndexed { index, type ->
-                    SegmentedButton(
-                        selected = selectedType == type,
-                        onClick = {
-                            selectedType = type
-                            attemptedSubmit = false
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                    ) { Text(if (type == FileEntryType.File) "文件" else "目录") }
+                    val shape = SegmentedButtonDefaults.itemShape(index, 2)
+                    PressSurface(Modifier, shape) { button, source ->
+                        SegmentedButton(
+                            selected = selectedType == type,
+                            onClick = {
+                                selectedType = type
+                                attemptedSubmit = false
+                            },
+                            shape = shape,
+                            modifier = button,
+                            interactionSource = source,
+                        ) { Text(if (type == FileEntryType.File) "文件" else "目录") }
+                    }
                 }
             }
         }

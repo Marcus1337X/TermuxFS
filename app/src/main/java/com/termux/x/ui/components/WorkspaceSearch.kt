@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.x.R
 import com.termux.x.ui.theme.AppColors
+import kotlinx.coroutines.delay
 
 internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
     val focus = FocusRequester()
@@ -40,9 +42,8 @@ internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
         private set
     var query by mutableStateOf("")
         private set
-    var submission by mutableIntStateOf(0)
-        private set
     val active get() = focused || draft.isNotEmpty()
+    val waitingForQuery get() = active && query.isEmpty()
 
     fun edit(text: String) {
         draft = text
@@ -52,8 +53,14 @@ internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
     fun submit() {
         if (draft.isBlank()) return
         query = draft.trim()
-        submission++
         hideKeyboard()
+    }
+
+    suspend fun searchAfterPause() {
+        val text = draft
+        if (text.isBlank() || query.isNotEmpty()) return
+        delay(350L)
+        if (draft == text && query.isEmpty()) query = text.trim()
     }
 
     fun close() {
@@ -82,6 +89,7 @@ internal fun WorkspaceSearchField(
     scope: @Composable RowScope.() -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(search, search.draft) { search.searchAfterPause() }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = WorkspaceMargin).height(44.dp)
             .explorerField(search.focused)
@@ -135,16 +143,16 @@ internal fun SearchCapsule(search: WorkspaceSearch) {
                 .background(AppColors.SurfaceContainer).border(1.dp, AppColors.DockOutline, CircleShape),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SearchKey("关闭", search::close) { CancelCrossSmallIcon(AppColors.OnSurface, Modifier.size(22.dp)) }
-            Box(Modifier.height(20.dp)) { DockDivider() }
-            SearchKey("清空", {
+            SearchKey("取消", search::close) { tint, size -> CancelCrossSmallIcon(tint, size) }
+            DockDivider()
+            SearchKey("清除", {
                 search.edit("")
                 search.focus.requestFocus()
                 keyboard?.show()
-            }) { FluentIcon(R.drawable.fluent_eraser, AppColors.OnSurface, Modifier.size(23.dp)) }
-            Box(Modifier.height(20.dp)) { DockDivider() }
-            SearchKey("搜索", search::submit, Modifier.background(AppColors.Primary), search.draft.isNotBlank()) {
-                NotesSearchIcon(AppColors.OnPrimary, Modifier.size(24.dp))
+            }) { tint, size -> FluentIcon(R.drawable.fluent_eraser, tint, size) }
+            DockDivider()
+            SearchKey("搜索", search::submit, enabled = search.draft.isNotBlank()) { tint, size ->
+                NotesSearchIcon(tint, size)
             }
         }
     }
@@ -154,14 +162,17 @@ internal fun SearchCapsule(search: WorkspaceSearch) {
 private fun SearchKey(
     label: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    icon: @Composable () -> Unit,
+    icon: @Composable (Color, Modifier) -> Unit,
 ) {
-    Box(
-        modifier.width(64.dp).fillMaxHeight()
-            .semantics { contentDescription = label }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { icon() }
+    DockItem(
+        label = label,
+        tint = if (enabled) AppColors.OnSurface else AppColors.OnSurface.copy(alpha = 0.38f),
+        modifier = Modifier.width(64.dp).fillMaxHeight().clickable(
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick,
+        ),
+        icon = icon,
+    )
 }
