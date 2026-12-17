@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,7 +26,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.*
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
@@ -67,7 +67,7 @@ private val LazyListState.progress: Float
     }
 
 @Composable
-internal fun MarkdownPreview(content: String, storage: Storage, path: List<String>, font: FontFamily, dirty: Boolean, onClose: () -> Unit) =
+internal fun MarkdownPreview(content: String, storage: Storage, path: List<String>, editorStyle: TextStyle, dirty: Boolean, onClose: () -> Unit) =
     CompositionLocalProvider(LocalIndication provides previewPress) {
         val context = LocalContext.current
         val history = remember(path) { mutableStateListOf(Page(path)) }
@@ -124,7 +124,7 @@ internal fun MarkdownPreview(content: String, storage: Storage, path: List<Strin
                             }) Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
                         }
                     }
-                    ProvideTextStyle(TextStyle(fontFamily = font, fontSize = 16.sp, lineHeight = 26.sp, color = EditorColors.TextSecondary)) {
+                    ProvideTextStyle(editorStyle) {
                         LazyColumn(
                             state = scroll, modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
@@ -215,9 +215,15 @@ private class Reader(val storage: Storage, val directory: List<String>, val doc:
         when (tag) {
             "h1", "h2", "h3", "h4", "h5", "h6" -> {
                 val level = tag.last().digitToInt()
-                val size = listOf(26, 22, 20, 18, 16, 15)[level - 1]
+                val scale = when (level) {
+                    1 -> 1.2f
+                    2 -> 1.12f
+                    3 -> 1.06f
+                    else -> 1f
+                }
+                val style = LocalTextStyle.current
                 Column(Modifier.padding(top = if (e == doc.blocks.firstOrNull()) 0.dp else 8.dp)) {
-                    Text(rich(e), fontSize = size.sp, lineHeight = (size + 10).sp,
+                    Text(rich(e), fontSize = style.fontSize * scale, lineHeight = style.lineHeight * scale,
                         color = when (level) { 1 -> strong; 2 -> Color(0xFFD5DAED); else -> EditorColors.TextPrimary },
                         fontWeight = if (level <= 2) FontWeight.Bold else FontWeight.SemiBold)
                     if (level <= 2) Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(1.dp).background(line))
@@ -318,8 +324,8 @@ private class Reader(val storage: Storage, val directory: List<String>, val doc:
                         val header = cell.tagName() == "th"
                         Text(rich(cell), Modifier.width(widths[col]).fillMaxHeight()
                             .background(if (header) EditorColors.SurfaceContainer else Color.Transparent)
-                            .border(0.5.dp, line).padding(9.dp), fontSize = 14.sp, lineHeight = 22.sp,
-                            color = if (header) strong else EditorColors.TextSecondary,
+                            .border(0.5.dp, line).padding(9.dp),
+                            color = if (header) strong else LocalTextStyle.current.color,
                             fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
                             textAlign = when (cell.attr("align")) { "center" -> TextAlign.Center; "right" -> TextAlign.End; else -> TextAlign.Start })
                     }
@@ -357,6 +363,6 @@ private fun CodeBlock(text: String, language: String) {
                 Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
             }.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 13.sp, color = EditorColors.AccentBlue)
         }
-        Text(highlighted, Modifier.horizontalScroll(rememberScrollState()), color = EditorColors.TextPrimary, fontSize = 13.sp, lineHeight = 21.sp)
+        Text(highlighted, Modifier.horizontalScroll(rememberScrollState()), color = EditorColors.TextPrimary)
     }
 }

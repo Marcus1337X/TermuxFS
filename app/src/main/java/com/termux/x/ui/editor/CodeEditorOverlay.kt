@@ -1232,7 +1232,7 @@ fun CodeEditorOverlay(
                     content = canonicalFullText(),
                     storage = storage,
                     path = documentPath,
-                    font = editorFontFamily,
+                    editorStyle = editorTextStyle,
                     dirty = isDirty,
                     onClose = closePreview,
                 )

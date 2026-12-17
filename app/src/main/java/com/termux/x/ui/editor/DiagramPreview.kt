@@ -9,8 +9,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONObject
@@ -23,7 +25,8 @@ private val katexFont = Regex("""fonts/KaTeX_[a-zA-Z0-9-]+\.woff2""")
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun DiagramPreview(source: String, math: Boolean) {
-    val page = remember(source, math) { buildPreviewDocument(source, math) }
+    val fontSize = with(LocalDensity.current) { LocalTextStyle.current.fontSize.toDp().value }
+    val page = remember(source, math, fontSize) { buildPreviewDocument(source, math, fontSize) }
     key(page) {
         var height by remember { mutableIntStateOf(if (math) 84 else 240) }
         AndroidView(
@@ -78,14 +81,15 @@ private fun previewAsset(context: Context, url: String): WebResourceResponse {
     return WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 }
 
-private fun buildPreviewDocument(source: String, math: Boolean): String {
+private fun buildPreviewDocument(source: String, math: Boolean, fontSize: Float): String {
     val sourceJson = JSONObject.quote(source).replace("<", "\\u003c")
     val commonStyle = """
         :root{color-scheme:dark;background:#1a1b26;color:#c0caf5;font-family:Maple,monospace}
         *{box-sizing:border-box}html,body{margin:0;background:#1a1b26;color:#c0caf5}
-        body{padding:6px 10px;font-family:Maple,monospace;font-size:14px;overflow:auto}
+        body{padding:6px 10px;font-family:Maple,monospace;font-size:${fontSize}px;overflow:auto}
         #content{width:max-content;min-width:100%;display:flex;justify-content:center;align-items:flex-start}
         #content .katex-display{margin:0.35em 0}
+        #content .katex{font-size:1em}
         #error:empty{display:none}
         #error{color:#f7768e;white-space:pre-wrap;overflow-wrap:anywhere}
         svg{max-width:100%;height:auto}
@@ -106,7 +110,7 @@ private fun buildPreviewDocument(source: String, math: Boolean): String {
             <script src="mermaid.tiny.min.js"></script>
             <script>
             const input=$sourceJson;
-            mermaid.initialize({startOnLoad:false,securityLevel:'strict',suppressErrorRendering:true,theme:'dark',themeVariables:{background:'#1a1b26',primaryColor:'#24283b',primaryTextColor:'#c0caf5',primaryBorderColor:'#414868',lineColor:'#7aa2f7',secondaryColor:'#292e42',tertiaryColor:'#24283b',fontFamily:'Maple,monospace',mainBkg:'#24283b',nodeBorder:'#7aa2f7',clusterBkg:'#24283b',clusterBorder:'#414868',titleColor:'#c0caf5',edgeLabelBackground:'#1a1b26'}});
+            mermaid.initialize({startOnLoad:false,securityLevel:'strict',suppressErrorRendering:true,theme:'dark',themeVariables:{background:'#1a1b26',primaryColor:'#24283b',primaryTextColor:'#c0caf5',primaryBorderColor:'#414868',lineColor:'#7aa2f7',secondaryColor:'#292e42',tertiaryColor:'#24283b',fontFamily:'Maple,monospace',fontSize:'${fontSize}px',mainBkg:'#24283b',nodeBorder:'#7aa2f7',clusterBkg:'#24283b',clusterBorder:'#414868',titleColor:'#c0caf5',edgeLabelBackground:'#1a1b26'}});
             document.fonts.load('600 16px Maple').then(()=>mermaid.render('diagram',input)).then(({svg})=>{
                 const content=document.getElementById('content');
                 content.style.width='100%';
