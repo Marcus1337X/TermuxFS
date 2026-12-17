@@ -153,7 +153,7 @@ internal fun NotesToolScreen(
     onSelectSubTool: (ToolsSubTool) -> Unit,
     onChangeSortOrder: (EntrySortOrder) -> Unit,
     onSearchContent: (List<NoteItem>, String) -> Flow<Set<String>>,
-    onOpenNote: (NoteItem) -> Unit,
+    onOpenNote: (List<String>, List<MediaEntry>) -> Unit,
     onRequestCreateNote: () -> Unit,
     onRequestOpenGroups: () -> Unit,
     onRequestRenameNote: (NoteItem) -> Unit,
@@ -201,6 +201,11 @@ internal fun NotesToolScreen(
         searchScope,
     ) {
         storeState.filteredAndSortedNotes(searchQuery, searchScope, contentMatches)
+    }
+
+    fun openNote(note: NoteItem) {
+        val gallery = if (note.mediaEntry() == null) emptyList() else displayedNotes.mapNotNull { it.mediaEntry() }
+        onOpenNote(com.termux.x.notesRoot + note.name, gallery)
     }
 
     val groupNameMap = remember(storeState.groups) {
@@ -370,7 +375,12 @@ internal fun NotesToolScreen(
                     },
                 ),
         ) {
-            if (search.waitingForQuery && !isSelectionMode) return@Box
+            if (search.waitingForQuery && !isSelectionMode) {
+                Box(Modifier.matchParentSize().clickable(
+                    interactionSource = null, indication = null, onClick = search::close,
+                ))
+                return@Box
+            }
             if (displayedNotes.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -422,7 +432,7 @@ internal fun NotesToolScreen(
                                     if (isSelectionMode) {
                                         toggleSelect(note.id)
                                     } else {
-                                        onOpenNote(note)
+                                        search.onResultTap { openNote(note) }
                                     }
                                 },
                                 onLongClick = {
@@ -437,7 +447,7 @@ internal fun NotesToolScreen(
                             .padding(start = WorkspaceLeadingPadding, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        WorkspaceIconSlot { EntryArtwork() }
+                        EntryIcon(note.mediaEntry())
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -544,7 +554,7 @@ internal fun NotesToolScreen(
                         if (isSelectionMode) {
                             NoteSelectionCircle(selected = isSelected)
                         } else {
-                            PropertiesButton(note.name) { onProperties(note) }
+                            PropertiesButton(note.name) { search.onResultTap { onProperties(note) } }
                         }
                     }
                 }
@@ -568,7 +578,7 @@ internal fun NotesToolScreen(
                             for (note in rowNotes) {
                                 key(note.id) {
                                     val isSelected = note.id in selectedNoteIds
-                                                    Column(
+                                    Column(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 112.dp)
@@ -580,7 +590,7 @@ internal fun NotesToolScreen(
                                                     if (isSelectionMode) {
                                                         toggleSelect(note.id)
                                                     } else {
-                                                        onOpenNote(note)
+                                                        search.onResultTap { openNote(note) }
                                                     }
                                                 },
                                                 onLongClick = {
@@ -595,6 +605,14 @@ internal fun NotesToolScreen(
                                             .padding(start = WorkspaceInset, end = 6.dp, top = 4.dp, bottom = 6.dp),
                                         verticalArrangement = Arrangement.SpaceBetween,
                                     ) {
+                                        val media = note.mediaEntry()
+                                        if (media != null) {
+                                            MediaTile(media, buildSearchHighlightedName(note.name, searchQuery), note.sizeText) {
+                                                if (isSelectionMode) NoteSelectionCircle(isSelected)
+                                                else PropertiesButton(note.name) { search.onResultTap { onProperties(note) } }
+                                            }
+                                            return@Column
+                                        }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -604,7 +622,7 @@ internal fun NotesToolScreen(
                                             if (isSelectionMode) {
                                                 NoteSelectionCircle(selected = isSelected)
                                             } else {
-                                                PropertiesButton(note.name) { onProperties(note) }
+                                                PropertiesButton(note.name) { search.onResultTap { onProperties(note) } }
                                             }
                                         }
 

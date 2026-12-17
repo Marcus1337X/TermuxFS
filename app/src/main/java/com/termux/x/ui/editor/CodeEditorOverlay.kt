@@ -1,7 +1,6 @@
 package com.termux.x.ui.editor
 
 import android.annotation.SuppressLint
-import android.graphics.Color as AndroidColor
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Typeface as AndroidTypeface
 import android.webkit.JavascriptInterface
@@ -20,6 +19,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,7 +48,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -105,6 +105,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
@@ -122,6 +123,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.termux.x.ui.components.PressHighlight
 import com.termux.x.ui.components.AdaptiveBottomSheet
 import com.termux.x.ui.components.EditorGearIcon
 import com.termux.x.ui.components.FileActionToastPill
@@ -1172,6 +1174,7 @@ fun CodeEditorOverlay(
             } else {
                 WebPreviewOverlay(
                     fileName = fileName,
+                    dirty = isDirty,
                     previewKind = previewKind,
                     content = canonicalFullText(),
                     onClose = closePreview,
@@ -1983,10 +1986,40 @@ private data class ConsoleLogEntry(
     val message: String,
 )
 
+internal val previewPress = PressHighlight(EditorColors.TextPrimary)
+
+@Composable
+internal fun PreviewActions(onClose: () -> Unit, beforeCancel: @Composable RowScope.() -> Unit = {}) {
+    HorizontalDivider(thickness = 1.dp, color = EditorColors.SurfaceBorder.copy(alpha = 0.72f))
+    CompositionLocalProvider(LocalIndication provides previewPress) {
+        Row(Modifier.fillMaxWidth().height(40.dp).background(EditorColors.SurfaceContainer)) {
+            beforeCancel()
+            PreviewKey("取消", onClick = onClose)
+        }
+    }
+}
+
+@Composable
+private fun PreviewDivider() {
+    Spacer(Modifier.width(1.dp).fillMaxHeight().background(EditorColors.SurfaceBorder.copy(alpha = 0.72f)))
+}
+
+@Composable
+private fun RowScope.PreviewKey(label: String, active: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (active) EditorColors.AccentBlue else EditorColors.TextPrimary,
+            fontFamily = EditorColors.UiFontFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun WebPreviewOverlay(
     fileName: String,
+    dirty: Boolean,
     previewKind: EditorPreviewKind,
     content: String,
     onClose: () -> Unit,
@@ -1999,129 +2032,12 @@ private fun WebPreviewOverlay(
 
     BackHandler(enabled = true) { onClose() }
 
+    val script = previewKind == EditorPreviewKind.JavaScript
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(EditorColors.Background)
-            .statusBarsPadding()
-            .windowInsetsPadding(WindowInsets.navigationBars),
+        Modifier.fillMaxSize().background(EditorColors.SurfaceContainer)
+            .statusBarsPadding().navigationBarsPadding(),
     ) {
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val backInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(EditorColors.SurfaceContainer.copy(alpha = 0.72f))
-                    .border(1.dp, EditorColors.SubtleBorder, CircleShape)
-                    .clickable(backInteraction, null, onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                BackArrowIcon(EditorColors.AccentBlue, Modifier.size(18.dp))
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "预览 · $fileName",
-                    style = TextStyle(
-                        color = EditorColors.TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = when (previewKind) {
-                        EditorPreviewKind.Html -> "HTML 实时渲染"
-                        EditorPreviewKind.JavaScript -> "JS 脚本控制台执行"
-                        EditorPreviewKind.Markdown, EditorPreviewKind.None -> ""
-                    },
-                    style = TextStyle(
-                        color = EditorColors.TextSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-
-            if (previewKind == EditorPreviewKind.Html || previewKind == EditorPreviewKind.JavaScript) {
-                val consoleBtnInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .height(32.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (showConsole) EditorColors.SurfaceContainer else EditorColors.InnerCardBg,
-                        )
-                        .border(
-                            1.dp,
-                            if (showConsole) EditorColors.AccentBlue else EditorColors.SubtleBorder,
-                            CircleShape,
-                        )
-                        .clickable(consoleBtnInteraction, null) { showConsole = !showConsole }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "日志(${consoleLogs.size})",
-                        style = TextStyle(
-                            color = if (showConsole) EditorColors.AccentBlue else EditorColors.TextSecondary,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.5.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-
-            val refreshInteraction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .height(32.dp)
-                    .clip(CircleShape)
-                    .background(EditorColors.SurfaceContainer.copy(alpha = 0.72f))
-                    .border(1.dp, EditorColors.SubtleBorder, CircleShape)
-                    .clickable(refreshInteraction, null) {
-                        consoleLogs.clear()
-                        refreshSeed++
-                    }
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (previewKind == EditorPreviewKind.JavaScript) "运行" else "刷新",
-                    style = TextStyle(
-                        color = EditorColors.AccentBlue,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(EditorColors.SurfaceContainer),
-        )
-
+        EditorTopHeader(fileName, 0, 0, 0, dirty, if (script) "JavaScript" else "HTML")
         val htmlPayload = remember(content, previewKind, refreshSeed) {
             buildSandboxedPreviewHtml(previewKind, content)
         }
@@ -2141,7 +2057,7 @@ private fun WebPreviewOverlay(
                 .fillMaxWidth(),
             factory = { ctx ->
                 WebView(ctx).apply {
-                    setBackgroundColor(AndroidColor.parseColor("#262B35"))
+                    setBackgroundColor(EditorColors.Background.toArgb())
                     settings.blockNetworkLoads = true
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = false
@@ -2223,10 +2139,9 @@ private fun WebPreviewOverlay(
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                     )
-                    val clearInteraction = remember { MutableInteractionSource() }
                     Text(
                         text = "清空",
-                        modifier = Modifier.clickable(clearInteraction, null) { consoleLogs.clear() },
+                        modifier = Modifier.clickable(enabled = consoleLogs.isNotEmpty(), role = Role.Button) { consoleLogs.clear() }.padding(6.dp),
                         style = TextStyle(
                             color = EditorColors.TextSecondary,
                             fontFamily = FontFamily.Monospace,
@@ -2283,6 +2198,15 @@ private fun WebPreviewOverlay(
                 }
             }
         }
+        PreviewActions(onClose) {
+            PreviewKey(if (script) "运行" else "刷新") {
+                consoleLogs.clear()
+                refreshSeed++
+            }
+            PreviewDivider()
+            PreviewKey("日志", active = showConsole) { showConsole = !showConsole }
+            PreviewDivider()
+        }
     }
 }
 
@@ -2321,7 +2245,7 @@ private fun buildSandboxedPreviewHtml(kind: EditorPreviewKind, raw: String): Str
               <meta charset="UTF-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1.0" />
               <style>
-                body { margin: 0; padding: 20px; background: #262B35; color: #8C97AE; font-family: monospace; font-size: 13px; }
+                body { margin: 0; padding: 20px; background: #1A1B26; color: #A9B1D6; font-family: monospace; font-size: 13px; }
                 .box { padding: 14px; border-radius: 12px; background: #282E3D; border: 1px solid #7AA2F7; color: #E6EDF7; }
               </style>
               $consoleBridge
@@ -2348,20 +2272,6 @@ private fun buildSandboxedPreviewHtml(kind: EditorPreviewKind, raw: String): Str
         }
     }
     return "<!DOCTYPE html><html><head><meta charset=\"UTF-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />$consoleBridge</head><body>$raw</body></html>"
-}
-
-@Composable
-private fun BackArrowIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val stroke = 1.8.dp.toPx()
-        val p = Path().apply {
-            moveTo(size.width * 0.56f, size.height * 0.20f)
-            lineTo(size.width * 0.24f, size.height * 0.50f)
-            lineTo(size.width * 0.56f, size.height * 0.80f)
-        }
-        drawPath(p, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawLine(color, Offset(size.width * 0.26f, size.height * 0.50f), Offset(size.width * 0.82f, size.height * 0.50f), stroke, StrokeCap.Round)
-    }
 }
 
 @Composable

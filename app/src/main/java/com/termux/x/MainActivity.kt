@@ -44,22 +44,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             TermuxFSTheme {
                 var document by remember { mutableStateOf<Document?>(null) }
-                Box(Modifier.fillMaxSize().background(AppColors.Surface)) {
+                Box(Modifier.fillMaxSize().background(if (document == null) AppColors.Surface else EditorColors.SurfaceContainer)) {
                     Box(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
                         CompositionLocalProvider(LocalIndication provides WorkspacePress) {
                             Workspace(document) { document = it }
                         }
                     }
                     if (document != null) {
-                        Spacer(
-                            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
-                                .background(EditorColors.SurfaceContainer)
-                        )
                         DisposableEffect(window) {
                             val controller = WindowCompat.getInsetsController(window, window.decorView)
                             val previous = controller.isAppearanceLightStatusBars
+                            val previousNavigation = controller.isAppearanceLightNavigationBars
                             controller.isAppearanceLightStatusBars = false
-                            onDispose { controller.isAppearanceLightStatusBars = previous }
+                            controller.isAppearanceLightNavigationBars = false
+                            onDispose {
+                                controller.isAppearanceLightStatusBars = previous
+                                controller.isAppearanceLightNavigationBars = previousNavigation
+                            }
                         }
                     }
                 }
@@ -129,6 +130,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
     }
 
     val storage = remember(home) { Storage(context, home) }
+    val thumbnails = remember(storage) { MediaThumbnails(storage) }
     var tab by remember { mutableStateOf(ToolsSubTool.Files) }
     var systemRoot by remember { mutableStateOf(false) }
     val editing = tab == ToolsSubTool.Notes
@@ -219,25 +221,31 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             paths[FileToolSection.SystemStorage] = emptyList()
         }
     }
-    var media by remember { mutableStateOf<Pair<List<String>, FileTypeFilter>?>(null) }
+    var media by remember { mutableStateOf<MediaGallery?>(null) }
     fun openText(file: List<String>) {
         var text = ""
         runIo({ onDocumentChange(Document(file, text)) }) { text = storage.read(file) }
     }
-    fun open(file: List<String>) {
-        val type = FileTypeFilter.mediaType(file.last())
-        when {
-            type == null -> openText(file)
-            file.last().endsWith(".ts", ignoreCase = true) -> {
-                var text: String? = null
-                runIo({
-                    val source = text
-                    if (source == null) media = file to type else onDocumentChange(Document(file, source))
-                }) {
-                    if (!storage.binaryInput(file).use { isTransportStream(it) }) text = storage.read(file)
-                }
+    fun open(file: List<String>, gallery: List<MediaEntry>) {
+        if (gallery.isEmpty()) {
+            openText(file)
+            return
+        }
+        if (gallery.none { it.path.last().endsWith(".ts", true) }) {
+            media = MediaGallery(gallery, gallery.indexOfFirst { it.path == file })
+            return
+        }
+        var filtered = emptyList<MediaEntry>()
+        var text: String? = null
+        runIo({
+            val source = text
+            if (source != null) onDocumentChange(Document(file, source))
+            else media = MediaGallery(filtered, filtered.indexOfFirst { it.path == file })
+        }) {
+            filtered = gallery.filter { entry ->
+                !entry.path.last().endsWith(".ts", true) || storage.binaryInput(entry.path).use(::isTransportStream)
             }
-            else -> media = file to type
+            if (filtered.none { it.path == file }) text = storage.read(file)
         }
     }
     fun action(next: Panel, parent: List<String>, nodes: List<FileNode>) {
@@ -284,36 +292,38 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         listHeightPx = (page.size.height - list.positionInParent().y.roundToInt() - dockHeightPx).coerceAtLeast(0)
     }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
-    if (editing) {
-        NotesToolScreen(
-            state, selected, { selected = it }, { tab = it }, ::order,
-            { notes, q -> storage.searchContent(notes, q) { message("$it 个文件无法搜索正文") } },
-            { open(notesRoot + it.name) }, { panel = Panel.New }, { panel = Panel.Groups },
-            { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
-            { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp,
-            listModifier = listModifier,
-            onEditorSettings = { panel = Panel.EditorSettings },
-            onProperties = { noteAction(Panel.Properties, listOf(it)) },
-        )
-        if (failure != null) Text(failure!!, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-    } else {
-        FileToolScreen(
-            section, revision, entries, loading, failure, storage::list, relative, sort, filter, selected,
-            ::switchRoot, { paths[section] = it },
-            { paths[section] = if (section == FileToolSection.Directory) it else it.drop(1) },
-            ::order, { filter = it }, { selected = it }, { tab = it },
-            { parent, node -> open(parent + node.name) }, { panel = Panel.New },
-            { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp,
-            listModifier = listModifier,
-            onOpenTerminal = { project ->
-                if (context.checkSelfPermission(RUN_COMMAND_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-                    openProject(project)
-                } else {
-                    pendingProject = project
-                    terminalPermission.launch(RUN_COMMAND_PERMISSION)
-                }
-            },
-        )
+    CompositionLocalProvider(LocalThumbnails provides thumbnails) {
+        if (editing) {
+            NotesToolScreen(
+                state, selected, { selected = it }, { tab = it }, ::order,
+                { notes, q -> storage.searchContent(notes, q) { message("$it 个文件无法搜索正文") } },
+                ::open, { panel = Panel.New }, { panel = Panel.Groups },
+                { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
+                { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp,
+                listModifier = listModifier,
+                onEditorSettings = { panel = Panel.EditorSettings },
+                onProperties = { noteAction(Panel.Properties, listOf(it)) },
+            )
+            if (failure != null) Text(failure!!, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+        } else {
+            FileToolScreen(
+                section, revision, entries, loading, failure, storage::list, relative, sort, filter, selected,
+                ::switchRoot, { paths[section] = it },
+                { paths[section] = if (section == FileToolSection.Directory) it else it.drop(1) },
+                ::order, { filter = it }, { selected = it }, { tab = it },
+                ::open, { panel = Panel.New },
+                { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp,
+                listModifier = listModifier,
+                onOpenTerminal = { project ->
+                    if (context.checkSelfPermission(RUN_COMMAND_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+                        openProject(project)
+                    } else {
+                        pendingProject = project
+                        terminalPermission.launch(RUN_COMMAND_PERMISSION)
+                    }
+                },
+            )
+        }
     }
 
     when (panel) {
@@ -365,12 +375,8 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                 }
             }
         }
-        Panel.Properties -> {
-            val node = targets.single()
-            val absolute = if (source.firstOrNull() == "\u0000")
-                Environment.getExternalStorageDirectory().path + "/" + (source.drop(1) + node.name).joinToString("/")
-            else FileRules.REAL_HOME_PATH + "/" + (source + node.name).joinToString("/")
-            FilePropertiesSheet(node, absolute, onDismiss = dismiss)
+        Panel.Properties -> CompositionLocalProvider(LocalThumbnails provides thumbnails) {
+            FilePropertiesSheet(targets.single(), source, onDismiss = dismiss)
         }
         Panel.Archive -> ArchiveDialog(
             targets, FileRules.isProjectStorageRoot(source), if (source == path) names else emptySet(),
@@ -411,8 +417,8 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         null -> Unit
     }
     if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
-    media?.let { (file, type) ->
-        MediaViewer(storage, file, type, onClose = { media = null }, onEdit = {
+    media?.let { gallery ->
+        MediaViewer(storage, thumbnails, gallery, onClose = { media = null }, onEdit = { file ->
             media = null
             openText(file)
         })

@@ -38,12 +38,28 @@ import kotlinx.coroutines.delay
 internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
     val focus = FocusRequester()
     var focused by mutableStateOf(false)
+        private set
+    private var inputMode by mutableStateOf(false)
     var draft by mutableStateOf("")
         private set
     var query by mutableStateOf("")
         private set
-    val active get() = focused || draft.isNotEmpty()
+    val active get() = inputMode || draft.isNotEmpty()
     val waitingForQuery get() = active && query.isEmpty()
+
+    fun focusChanged(value: Boolean) {
+        focused = value
+        if (value) inputMode = true
+    }
+
+    fun onResultTap(open: () -> Unit) {
+        if (waitingForQuery) {
+            close()
+            return
+        }
+        if (inputMode) submit()
+        open()
+    }
 
     fun edit(text: String) {
         draft = text
@@ -53,6 +69,8 @@ internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
     fun submit() {
         if (draft.isBlank()) return
         query = draft.trim()
+        inputMode = false
+        focused = false
         hideKeyboard()
     }
 
@@ -64,6 +82,8 @@ internal class WorkspaceSearch(private val hideKeyboard: () -> Unit) {
     }
 
     fun close() {
+        inputMode = false
+        focused = false
         edit("")
         hideKeyboard()
     }
@@ -109,7 +129,10 @@ internal fun WorkspaceSearchField(
             },
             modifier = Modifier.weight(1f).focusRequester(search.focus)
                 .semantics { contentDescription = label }
-                .onFocusChanged { search.focused = it.isFocused },
+                .onFocusChanged {
+                    search.focusChanged(it.isFocused)
+                    if (it.isFocused) clearSelection()
+                },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { search.submit() }),

@@ -115,7 +115,7 @@ internal fun FileToolScreen(
     onTypeFilterChange: (FileTypeFilter) -> Unit,
     onSelectedIdsChange: (Set<String>) -> Unit,
     onSelectSubTool: (ToolsSubTool) -> Unit,
-    onOpenFile: (parentHomeSegments: List<String>, node: FileNode) -> Unit,
+    onOpenFile: (List<String>, List<MediaEntry>) -> Unit,
     onRequestCreateEntry: (isProjectRootOnly: Boolean) -> Unit,
     onFileOperation: (operation: FileOperation, parentHomeSegments: List<String>, selectedNodes: List<FileNode>) -> Unit,
     statusBarTopPadding: Dp,
@@ -160,8 +160,11 @@ internal fun FileToolScreen(
     val searchHitById = remember(searchHits) {
         searchHits.associateBy { it.node.id }
     }
-    val parentPathById = remember(searchHits) {
-        searchHits.associate { it.node.id to it.displayParentPath }
+    fun mediaFor(node: FileNode) = node.mediaEntry(searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments)
+
+    fun openFile(parent: List<String>, node: FileNode) {
+        val gallery = if (node.mediaEntry(parent) == null) emptyList() else displayedEntries.mapNotNull(::mediaFor)
+        onOpenFile(parent + node.name, gallery)
     }
 
     val selectedNodes = remember(displayedEntries, selectedIds) {
@@ -219,12 +222,12 @@ internal fun FileToolScreen(
                 onSelectedIdsChange(emptySet())
                 onNavigateToHomeDirectory(hit.parentHomeSegments + node.name)
             } else {
-                onOpenFile(hit.parentHomeSegments, node)
+                openFile(hit.parentHomeSegments, node)
             }
         } else if (node.isDirectory) {
             enterDirectory(node.name)
         } else {
-            onOpenFile(currentHomeSegments, node)
+            openFile(currentHomeSegments, node)
         }
     }
 
@@ -280,6 +283,7 @@ internal fun FileToolScreen(
             canNavigateUp = sectionPath.isNotEmpty(),
             onClick = when {
                 isSelectionMode -> { { onSelectedIdsChange(emptySet()) } }
+                search.active -> search::close
                 sectionPath.isNotEmpty() -> ::navigateUp
                 else -> null
             },
@@ -320,7 +324,12 @@ internal fun FileToolScreen(
                     },
                 ),
         ) {
-            if (search.waitingForQuery && !isSelectionMode) return@Box
+            if (search.waitingForQuery && !isSelectionMode) {
+                Box(Modifier.matchParentSize().clickable(
+                    interactionSource = null, indication = null, onClick = search::close,
+                ))
+                return@Box
+            }
             if (displayedEntries.isEmpty() && (isSearching || !directoryLoading)) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -388,12 +397,13 @@ internal fun FileToolScreen(
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
                     highlightQuery = searchQuery,
-                    parentPathById = parentPathById,
+                    hits = searchHitById,
+                    mediaFor = ::mediaFor,
                     onProperties = { node ->
                         val parent = searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments
-                        onFileOperation(FileOperation.Properties, parent, listOf(node))
+                        search.onResultTap { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
                     },
-                    onItemClick = { node -> handleItemClick(node) },
+                    onItemClick = { node -> search.onResultTap { handleItemClick(node) } },
                     onItemLongClick = { node ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (!isSelectionMode) {
@@ -409,12 +419,13 @@ internal fun FileToolScreen(
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
                     highlightQuery = searchQuery,
-                    parentPathById = parentPathById,
+                    hits = searchHitById,
+                    mediaFor = ::mediaFor,
                     onProperties = { node ->
                         val parent = searchHitById[node.id]?.parentHomeSegments ?: currentHomeSegments
-                        onFileOperation(FileOperation.Properties, parent, listOf(node))
+                        search.onResultTap { onFileOperation(FileOperation.Properties, parent, listOf(node)) }
                     },
-                    onItemClick = { node -> handleItemClick(node) },
+                    onItemClick = { node -> search.onResultTap { handleItemClick(node) } },
                     onItemLongClick = { node ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (!isSelectionMode) {
@@ -942,7 +953,8 @@ private fun FileListContent(
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
     highlightQuery: String = "",
-    parentPathById: Map<String, String> = emptyMap(),
+    hits: Map<String, FileSearchHit>,
+    mediaFor: (FileNode) -> MediaEntry?,
     onProperties: (FileNode) -> Unit,
     onItemClick: (FileNode) -> Unit,
     onItemLongClick: (FileNode) -> Unit,
@@ -969,7 +981,7 @@ private fun FileListContent(
                     .padding(start = WorkspaceLeadingPadding, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WorkspaceIconSlot { EntryArtwork(node.type) }
+                EntryIcon(mediaFor(node), node.type)
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -978,7 +990,7 @@ private fun FileListContent(
                     val highlightedName = remember(node.name, highlightQuery) {
                         buildSearchHighlightedName(node.name, highlightQuery)
                     }
-                    val matchParentPath = parentPathById[node.id]
+                    val matchParentPath = hits[node.id]?.displayParentPath
                     Text(
                         text = highlightedName,
                         style = TextStyle(
@@ -1058,7 +1070,8 @@ private fun FileGridContent(
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
     highlightQuery: String = "",
-    parentPathById: Map<String, String> = emptyMap(),
+    hits: Map<String, FileSearchHit>,
+    mediaFor: (FileNode) -> MediaEntry?,
     onProperties: (FileNode) -> Unit,
     onItemClick: (FileNode) -> Unit,
     onItemLongClick: (FileNode) -> Unit,
@@ -1083,6 +1096,7 @@ private fun FileGridContent(
                         val node = entries[index]
                         key(node.id) {
                             val isSelected = node.id in selectedIds
+                            val media = mediaFor(node)
 
                             Column(
                                 modifier = Modifier
@@ -1098,6 +1112,15 @@ private fun FileGridContent(
                                     .padding(start = WorkspaceInset, end = 6.dp, top = 4.dp, bottom = 6.dp),
                                 verticalArrangement = Arrangement.SpaceBetween,
                             ) {
+                                if (media != null) {
+                                    MediaTile(media, buildSearchHighlightedName(node.name, highlightQuery),
+                                        hits[node.id]?.displayParentPath ?: node.displaySize) {
+                                        if (isSelectionMode) SelectionCircleIndicator(
+                                            isSelected, AppColors.Primary, FileSelectionUncheckedDot, Modifier.size(19.dp),
+                                        ) else PropertiesButton(node.name) { onProperties(node) }
+                                    }
+                                    return@Column
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1123,7 +1146,7 @@ private fun FileGridContent(
                                     val highlightedName = remember(node.name, highlightQuery) {
                                         buildSearchHighlightedName(node.name, highlightQuery)
                                     }
-                                    val matchParentPath = parentPathById[node.id]
+                                    val matchParentPath = hits[node.id]?.displayParentPath
                                     Text(
                                         text = highlightedName,
                                         style = TextStyle(

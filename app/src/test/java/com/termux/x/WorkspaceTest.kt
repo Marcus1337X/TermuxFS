@@ -65,7 +65,7 @@ class WorkspaceTest {
     @Test fun searchWaitsForInputAndNeverRestoresACancelledQuery() = runBlocking {
         var dismissals = 0
         val search = WorkspaceSearch { dismissals++ }
-        search.focused = true
+        search.focusChanged(true)
         assertTrue(search.waitingForQuery)
         search.edit("old")
         val pending = launch(start = CoroutineStart.UNDISPATCHED) { search.searchAfterPause() }
@@ -87,6 +87,34 @@ class WorkspaceTest {
         cancelled.join()
         assertEquals("", search.query)
         assertEquals("", search.draft)
+    }
+
+    @Test fun searchBlocksUnderlyingEntriesAndOpensResultsOnFirstTap() = runBlocking {
+        val search = WorkspaceSearch {}
+        var opened = 0
+        search.focusChanged(true)
+        search.focusChanged(false)
+        assertTrue(search.waitingForQuery)
+        search.onResultTap { opened++ }
+        assertFalse(search.active)
+        assertEquals(0, opened)
+
+        search.focusChanged(true)
+        search.edit("draft")
+        search.searchAfterPause()
+        assertTrue(search.focused)
+        search.onResultTap { opened++ }
+        assertEquals(1, opened)
+        assertFalse(search.focused)
+        assertEquals("draft", search.query)
+
+        search.focusChanged(true)
+        search.edit("final")
+        search.submit()
+        search.onResultTap { opened++ }
+        assertEquals(2, opened)
+        search.close()
+        assertFalse(search.active)
     }
 
     @Test fun fileSearchPublishesEarlyMatchesAndKeepsNestedPaths() = runBlocking {

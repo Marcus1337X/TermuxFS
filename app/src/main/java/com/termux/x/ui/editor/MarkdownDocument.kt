@@ -18,7 +18,7 @@ private val extensions = GitHubExtensions.create().map {
     if (it is StrikethroughExtension) StrikethroughExtension.builder().requireTwoTildes(true).build() else it
 }
 private val parser = Parser.builder().extensions(extensions).build()
-private val renderer = HtmlRenderer.builder().extensions(extensions).build()
+private val renderer = HtmlRenderer.builder().extensions(extensions).softbreak("<br>").build()
 private val punctuation = Regex("[^\\p{L}\\p{N}\\p{M}_\\- ]")
 private val fence = Regex("^ {0,3}(`{3,}|~{3,})(.*)$")
 private val extraMarkup = Regex(""":[a-zA-Z0-9_+\-]+:|==[^=\n]+==|\^[^\s^]+\^|(?<!~)~[^\s~]+~(?!~)""")

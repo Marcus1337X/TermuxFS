@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MarkdownTest {
+    @Test fun preservesLineBreaksWithoutChangingCodeOrParagraphs() {
+        val doc = parseMarkdown("第一行\r\n**第二行**  \r\n第三行\n\n> 甲\n> 乙\n\n~~~\nA\nB\n~~~")
+        assertEquals(3, doc.blocks.size)
+        assertEquals(2, doc.blocks[0].select("br").size)
+        assertEquals("第二行", doc.blocks[0].selectFirst("strong")?.text())
+        assertEquals(1, doc.blocks[1].select("br").size)
+        assertEquals("A\nB\n", doc.blocks[2].selectFirst("code")?.wholeText())
+    }
+
     @Test fun documentLinksAndNestedFormatting() {
         val doc = parseMarkdown("""
             文档

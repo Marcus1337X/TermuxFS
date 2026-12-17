@@ -263,11 +263,14 @@ fun FileRenameDialog(
 }
 
 @Composable
-fun FilePropertiesSheet(
+internal fun FilePropertiesSheet(
     node: FileNode,
-    absolutePath: String,
+    parent: List<String>,
     onDismiss: () -> Unit,
 ) {
+    val absolutePath = if (parent.firstOrNull() == "\u0000")
+        android.os.Environment.getExternalStorageDirectory().path + "/" + (parent.drop(1) + node.name).joinToString("/")
+    else FileRules.REAL_HOME_PATH + "/" + (parent + node.name).joinToString("/")
     val clipboardManager = LocalClipboardManager.current
     var pathCopiedVersion by remember { mutableIntStateOf(0) }
     var showCopiedHint by remember { mutableStateOf(false) }
@@ -407,7 +410,8 @@ fun FilePropertiesSheet(
                         .border(1.dp, UnifiedSheetTokens.SubtleBorder, iconBoxShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    when (node.type) {
+                    val media = node.mediaEntry(parent)
+                    if (media != null) MediaArtwork(media, Modifier.fillMaxSize()) else when (node.type) {
                         FileEntryType.Folder -> FileFolderIcon(AppColors.Primary, Modifier.size(24.dp))
                         FileEntryType.ProjectFolder -> ProjectFolderIcon(AppColors.Tertiary, Modifier.size(24.dp))
                         FileEntryType.File -> FileDocumentIcon(AppColors.Primary, Modifier.size(24.dp))

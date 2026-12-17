@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.termux.x.Storage
-import com.termux.x.ui.components.PressHighlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,7 +43,6 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import kotlin.math.roundToInt
 
-private val previewPress = PressHighlight(EditorColors.TextPrimary)
 private val linkStyles = TextLinkStyles(pressedStyle = SpanStyle(background = EditorColors.AccentBlue.copy(alpha = 0.28f)))
 private val strong = Color(0xFFE2E6F3)
 private val line = Color(0xFF343B58)
@@ -146,17 +144,15 @@ internal fun MarkdownPreview(content: String, storage: Storage, path: List<Strin
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(EditorColors.SurfaceBorder.copy(alpha = 0.72f)))
-            Box(Modifier.fillMaxWidth().height(40.dp).clickable(role = Role.Button, onClick = onClose), contentAlignment = Alignment.Center) {
-                Text("取消预览", color = EditorColors.TextPrimary, fontFamily = EditorColors.UiFontFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
+            PreviewActions(onClose)
         }
     }
 
 private class Reader(val storage: Storage, val directory: List<String>, val doc: MarkdownDocument, val open: (String) -> Unit) {
     private fun AnnotatedString.Builder.inline(node: Node, depth: Int = 0) {
         if (node is TextNode) {
-            append(node.wholeText.replace('\n', ' '))
+            val text = node.wholeText
+            append(if (node.previousSibling()?.nodeName() == "br") text.removePrefix("\n") else text)
             return
         }
         if (node !is Element || depth > 48) return
