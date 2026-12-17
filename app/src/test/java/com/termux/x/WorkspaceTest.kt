@@ -55,6 +55,16 @@ class WorkspaceTest {
         assertEquals(listOf(b), state.copy(selectedGroupId = "").filteredAndSortedNotes(""))
     }
 
+    @Test fun terminalOnlyOpensOneProjectFromProjectsTab() {
+        val project = folder.copy(name = "项目 A & B", type = FileEntryType.ProjectFolder)
+        val tab = FileToolSection.Project
+        assertEquals(project.name, FileRules.terminalProject(tab, projectsRoot, listOf(project)))
+        assertNull(FileRules.terminalProject(tab, projectsRoot, listOf(project, project.copy(name = "other"))))
+        assertNull(FileRules.terminalProject(tab, projectsRoot + project.name, listOf(folder)))
+        assertNull(FileRules.terminalProject(tab, projectsRoot, listOf(file)))
+        assertNull(FileRules.terminalProject(FileToolSection.Directory, projectsRoot, listOf(project)))
+    }
+
     @Test fun directoryPickerOrderFollowsActiveRoot() {
         val home = FileToolSection.Directory
         val phone = FileToolSection.SystemStorage

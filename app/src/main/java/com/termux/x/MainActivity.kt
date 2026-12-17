@@ -1,6 +1,8 @@
 package com.termux.x
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -14,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -39,6 +42,21 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private const val RUN_COMMAND_PERMISSION = "com.termux.permission.RUN_COMMAND"
+
+private fun Context.openTermux(directory: String) {
+    val launcher = packageManager.getLaunchIntentForPackage("com.termux") ?: error("无法打开 Termux")
+    val command = Intent("com.termux.RUN_COMMAND").apply {
+        setClassName("com.termux", "com.termux.app.RunCommandService")
+        putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/login")
+        putExtra("com.termux.RUN_COMMAND_WORKDIR", directory)
+        putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+        putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "2")
+    }
+    checkNotNull(startService(command)) { "无法启动 Termux 服务" }
+    startActivity(launcher)
 }
 
 private data class Document(val path: List<String>, val text: String)
@@ -139,6 +157,18 @@ private fun Workspace() {
         }
     }
 
+    var pendingProject by rememberSaveable { mutableStateOf<String?>(null) }
+    fun openProject(project: String) {
+        lateinit var directory: String
+        runIo({ context.openTermux(directory) }) { directory = storage.terminalDirectory(project) }
+    }
+    val terminalPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val project = pendingProject
+        pendingProject = null
+        if (!granted) message("请授予 Termux 命令执行权限")
+        else if (project != null) openProject(project)
+    }
+
     LaunchedEffect(storage, path, revision, editing) {
         if (home == null && section != FileToolSection.SystemStorage) return@LaunchedEffect
         loading = true
@@ -231,6 +261,14 @@ private fun Workspace() {
             { parent, node -> open(parent + node.name) }, { panel = Panel.New },
             { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp,
             listModifier = listModifier,
+            onOpenTerminal = { project ->
+                if (context.checkSelfPermission(RUN_COMMAND_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+                    openProject(project)
+                } else {
+                    pendingProject = project
+                    terminalPermission.launch(RUN_COMMAND_PERMISSION)
+                }
+            },
         )
     }
 

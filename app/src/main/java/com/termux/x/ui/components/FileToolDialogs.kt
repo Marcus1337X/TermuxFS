@@ -408,11 +408,7 @@ fun FilePropertiesSheet(
                         .border(1.dp, UnifiedSheetTokens.SubtleBorder, iconBoxShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    when (node.type) {
-                        FileEntryType.Folder -> FileFolderIcon(AppColors.Primary, Modifier.size(24.dp))
-                        FileEntryType.ProjectFolder -> ProjectFolderIcon(AppColors.Tertiary, Modifier.size(24.dp))
-                        FileEntryType.File -> FileDocumentIcon(AppColors.Primary, Modifier.size(24.dp))
-                    }
+                    EntryArtwork(node.type, 24.dp)
                 }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -950,11 +946,7 @@ fun TargetDirectoryPickerSheet(
                         contentPadding = PaddingValues(bottom = 8.dp),
                     ) {
                         items(pinnedLocations, key = { "storage-root-${it.name}" }) { location ->
-                            val accent = when (location) {
-                                FileToolSection.Directory -> AppColors.Primary
-                                FileToolSection.Project -> AppColors.Tertiary
-                                FileToolSection.SystemStorage -> AppColors.Primary
-                            }
+                            val accent = AppColors.OnSurface
                             val label = if (location == FileToolSection.Project) "项目存储" else location.title
                             val pinnedInteraction = remember { MutableInteractionSource() }
                             Row(
@@ -962,10 +954,10 @@ fun TargetDirectoryPickerSheet(
                                     .fillMaxWidth()
                                     .height(54.dp)
                                     .clip(UnifiedSheetTokens.CardShape)
-                                    .background(AppColors.SurfaceContainerHigh.copy(alpha = 0.72f))
+                                    .background(AppColors.SurfaceContainerHigh)
                                     .border(
                                         width = 1.dp,
-                                        color = accent.copy(alpha = 0.55f),
+                                        color = AppColors.Outline,
                                         shape = UnifiedSheetTokens.CardShape,
                                     )
                                     .clickable(pinnedInteraction, null, enabled = !isExecuting) {
@@ -979,10 +971,7 @@ fun TargetDirectoryPickerSheet(
                                     .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                LeadingIcon(
-                                    tintColor = accent,
-                                    size = 38.dp,
-                                ) {
+                                Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
                                     when (location) {
                                         FileToolSection.Project -> ProjectFolderIcon(accent, Modifier.size(23.dp))
                                         FileToolSection.Directory -> HomeHouseIcon(accent, Modifier.size(23.dp))
@@ -1014,39 +1003,21 @@ fun TargetDirectoryPickerSheet(
                             key = { it.id },
                         ) { dirNode ->
                             val rowInteraction = remember { MutableInteractionSource() }
-                            val dirBadgeTint = if (dirNode.type == FileEntryType.ProjectFolder) {
-                                AppColors.Tertiary
-                            } else {
-                                AppColors.Primary
-                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(54.dp)
                                     .clip(UnifiedSheetTokens.CardShape)
-                                    .background(AppColors.SurfaceContainerHigh.copy(alpha = 0.55f))
-                                    .border(0.85.dp, UnifiedSheetTokens.SubtleBorder, UnifiedSheetTokens.CardShape)
+                                    .background(AppColors.SurfaceContainerLow)
+                                    .border(1.dp, AppColors.Outline, UnifiedSheetTokens.CardShape)
                                     .clickable(rowInteraction, null, enabled = !isExecuting) {
                                         currentSegments = currentSegments + dirNode.name
                                     }
                                     .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                LeadingIcon(
-                                    tintColor = dirBadgeTint,
-                                    size = 38.dp,
-                                ) {
-                                    if (dirNode.type == FileEntryType.ProjectFolder) {
-                                        ProjectFolderIcon(
-                                            color = AppColors.Tertiary,
-                                            modifier = Modifier.size(23.dp),
-                                        )
-                                    } else {
-                                        FileFolderIcon(
-                                            color = AppColors.Primary,
-                                            modifier = Modifier.size(23.dp),
-                                        )
-                                    }
+                                Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                                    EntryArtwork(dirNode.type, 23.dp)
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(

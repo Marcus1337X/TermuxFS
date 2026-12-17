@@ -17,23 +17,23 @@ object AppColors {
         val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         scheme = if (mode == Configuration.UI_MODE_NIGHT_YES) {
             darkColorScheme(
-                primary = Color(0xFF60CDFF), onPrimary = Color(0xFF003447),
+                primary = Color(0xFF89CAFF), onPrimary = Color(0xFF003447),
                 tertiary = Color(0xFF8DCFFF),
-                surface = Color(0xFF202020), onSurface = Color(0xFFFFFFFF),
-                surfaceContainerLow = Color(0xFF2C2C2C), surfaceContainer = Color(0xFF303030),
-                surfaceContainerHigh = Color(0xFF383838), onSurfaceVariant = Color(0xFFC4C4C4),
-                secondaryContainer = Color(0xFF263E4A), onSecondaryContainer = Color(0xFFC6EDFF),
-                outlineVariant = Color(0xFF494949), error = Color(0xFFFFA39D),
+                surface = Color(0xFF141C25), onSurface = Color(0xFFEDF4FC),
+                surfaceContainerLow = Color(0xFF202D39), surfaceContainer = Color(0xFF202D39),
+                surfaceContainerHigh = Color(0xFF2A3949), onSurfaceVariant = Color(0xFFB7C7D9),
+                secondaryContainer = Color(0xFF173E5D), onSecondaryContainer = Color(0xFFC6EDFF),
+                outline = Color(0xFF8295AA), outlineVariant = Color(0xFF425366), error = Color(0xFFFF999F),
             )
         } else {
             lightColorScheme(
-                primary = Color(0xFF0067C0), onPrimary = Color.White,
+                primary = Color(0xFF005EA8), onPrimary = Color.White,
                 tertiary = Color(0xFF125D99),
-                surface = Color(0xFFF3F3F3), onSurface = Color(0xFF1A1A1A),
-                surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFFFFFFF),
-                surfaceContainerHigh = Color(0xFFF7F7F7), onSurfaceVariant = Color(0xFF606060),
-                secondaryContainer = Color(0xFFE5F3FF), onSecondaryContainer = Color(0xFF005A9E),
-                outlineVariant = Color(0xFFDCDCDC), error = Color(0xFFB72B3B),
+                surface = Color(0xFFEDF2F7), onSurface = Color(0xFF192C40),
+                surfaceContainerLow = Color.White, surfaceContainer = Color.White,
+                surfaceContainerHigh = Color(0xFFF0F5FA), onSurfaceVariant = Color(0xFF4D6073),
+                secondaryContainer = Color(0xFFE0EFFF), onSecondaryContainer = Color(0xFF005A9E),
+                outline = Color(0xFF8595A5), outlineVariant = Color(0xFFC5D0DB), error = Color(0xFFB32B36),
             )
         }
     }
@@ -43,6 +43,7 @@ object AppColors {
     val SurfaceContainerLow get() = scheme.surfaceContainerLow
     val SurfaceContainer get() = scheme.surfaceContainer
     val SurfaceContainerHigh get() = scheme.surfaceContainerHigh
+    val Outline get() = scheme.outline
     val OutlineVariant get() = scheme.outlineVariant
     val SecondaryContainer get() = scheme.secondaryContainer
     val Primary get() = scheme.primary

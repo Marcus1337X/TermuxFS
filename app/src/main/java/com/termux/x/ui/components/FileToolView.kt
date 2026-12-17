@@ -1,9 +1,8 @@
 package com.termux.x.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,13 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,11 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,15 +70,16 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.termux.x.R
 import com.termux.x.ui.model.EntrySortOrder
 import com.termux.x.ui.model.FileActionAvailability
 import com.termux.x.ui.model.FileEntryType
 import com.termux.x.ui.model.FileNode
 import com.termux.x.ui.model.FileOperation
+import com.termux.x.ui.model.FileRules
 import com.termux.x.ui.model.FileSearchExcludeMode
 import com.termux.x.ui.model.FileSearchHit
 import com.termux.x.ui.model.FileSearchScope
-import com.termux.x.ui.model.FileRules
 import com.termux.x.ui.model.FileToolSection
 import com.termux.x.ui.model.FileTypeFilter
 import com.termux.x.ui.model.FileViewMode
@@ -129,6 +122,7 @@ internal fun FileToolScreen(
     onFileOperation: (operation: FileOperation, parentHomeSegments: List<String>, selectedNodes: List<FileNode>) -> Unit,
     statusBarTopPadding: Dp,
     listModifier: Modifier,
+    onOpenTerminal: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var viewMode by remember { mutableStateOf(FileViewMode.List) }
@@ -555,24 +549,40 @@ internal fun FileToolScreen(
                     },
                 )
             }
+            if (!isSelectionMode) {
+                QuickActions(
+                    onCreate = { onRequestCreateEntry(isProjectRoot) },
+                    onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
+                    left = if (isProjectRoot) null else { button ->
+                        if (sectionPath.isNotEmpty()) {
+                            RootAction(::navigateToRoot, button)
+                        } else {
+                            StorageAction(section == FileToolSection.SystemStorage, onStorageSwitch, button)
+                        }
+                    },
+                )
+            }
         }
 
         if (!isSelectionMode) {
             WorkspaceDock(
                 active = if (section == FileToolSection.Project) ToolsSubTool.Projects else ToolsSubTool.Files,
                 onSelect = onSelectSubTool,
-                onCreate = { onRequestCreateEntry(isProjectRoot) },
-                onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
-            ) { button ->
-                if (sectionPath.isNotEmpty()) {
-                    RootAction(::navigateToRoot, button)
-                } else when (section) {
-                    FileToolSection.Directory -> StorageAction(false, onStorageSwitch, button)
-                    FileToolSection.SystemStorage -> StorageAction(true, onStorageSwitch, button)
-                    FileToolSection.Project -> Unit
+            )
+        } else {
+            val project = FileRules.terminalProject(section, effectiveActionParentSegments, selectedNodes)
+            if (project != null) {
+                Row(
+                    Modifier.align(Alignment.CenterHorizontally).height(44.dp).dockSurface()
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onOpenTerminal(project) }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FluentIcon(R.drawable.fluent_window_console, AppColors.OnSurface, Modifier.size(22.dp))
+                    Text("在终端中打开", color = AppColors.OnSurface, fontSize = 14.sp)
                 }
             }
-        } else {
             FileSelectionBottomPanel(
                 selectedCount = selectedNodes.size,
                 availability = availability,
@@ -621,14 +631,11 @@ private fun FileToolTopHeader(
             )
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
+        Row(Modifier.height(48.dp).dockSurface(), verticalAlignment = Alignment.CenterVertically) {
             val toggleInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(48.dp).clip(RoundedCornerShape(6.dp))
+                    .size(48.dp)
                     .clickable(
                         interactionSource = toggleInteraction,
                         indication = androidx.compose.material3.ripple(),
@@ -639,22 +646,24 @@ private fun FileToolTopHeader(
             ) {
                 if (viewMode == FileViewMode.List) {
                     GridToggleIcon(
-                        color = AppColors.OnSurface.copy(alpha = 0.88f),
+                        color = AppColors.OnSurface,
                         modifier = Modifier.size(22.dp),
                     )
                 } else {
                     ListToggleIcon(
-                        color = AppColors.OnSurface.copy(alpha = 0.88f),
+                        color = AppColors.OnSurface,
                         modifier = Modifier.size(22.dp),
                     )
                 }
             }
 
+            DockDivider()
             EntrySortDropdownButton(
                 selectedOrder = sortOrder,
                 onSelectOrder = onSelectSortOrder,
             )
 
+            DockDivider()
             FileTypeFilterDropdownButton(
                 selectedFilter = typeFilter,
                 onSelectFilter = onSelectTypeFilter,
@@ -680,13 +689,13 @@ fun FileTypeFilterDropdownButton(
     val iconTint = if (expanded || isFiltered) {
         AppColors.Primary
     } else {
-        AppColors.OnSurface.copy(alpha = 0.88f)
+        AppColors.OnSurface
     }
 
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(48.dp).clip(RoundedCornerShape(6.dp))
+                .size(48.dp)
                 .clickable(
                     interactionSource = buttonInteraction,
                     indication = androidx.compose.material3.ripple(),
@@ -744,16 +753,7 @@ fun FileTypeFilterDropdownButton(
                         for (option in groupItems) {
                             val isSelected = option == selectedFilter
                             val rowInteraction = remember { MutableInteractionSource() }
-                            val semanticColor = when (option) {
-                                FileTypeFilter.All -> AppColors.Primary
-                                FileTypeFilter.Image -> AppColors.Primary
-                                FileTypeFilter.Video -> AppColors.Tertiary
-                                FileTypeFilter.Audio -> AppColors.Error
-                                FileTypeFilter.Document -> AppColors.Primary
-                                FileTypeFilter.Archive -> AppColors.Primary
-                                FileTypeFilter.Other -> if (isSelected) AppColors.Primary else AppColors.OnSurfaceVariant
-                            }
-                            val optionIconTint = if (isSelected) semanticColor else semanticColor.copy(alpha = 0.86f)
+                            val optionIconTint = if (isSelected) AppColors.Primary else AppColors.OnSurface
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -804,22 +804,7 @@ fun FileTypeFilterDropdownButton(
                                     )
                                 }
                                 if (isSelected) {
-                                    Canvas(modifier = Modifier.size(14.dp)) {
-                                        val checkPath = Path().apply {
-                                            moveTo(size.width * 0.16f, size.height * 0.52f)
-                                            lineTo(size.width * 0.42f, size.height * 0.78f)
-                                            lineTo(size.width * 0.84f, size.height * 0.26f)
-                                        }
-                                        drawPath(
-                                            path = checkPath,
-                                            color = AppColors.Primary,
-                                            style = Stroke(
-                                                width = 1.9.dp.toPx(),
-                                                cap = StrokeCap.Round,
-                                                join = StrokeJoin.Round,
-                                            ),
-                                        )
-                                    }
+                                    FluentIcon(R.drawable.fluent_checkmark, AppColors.Primary, Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -833,24 +818,24 @@ fun FileTypeFilterDropdownButton(
 @Composable
 private fun SortOrderOptionIcon(order: EntrySortOrder, color: Color, modifier: Modifier = Modifier) {
     val icon = when (order) {
-        EntrySortOrder.NewestFirst, EntrySortOrder.NameDesc, EntrySortOrder.SizeDesc -> Icons.Outlined.ArrowDownward
-        else -> Icons.Outlined.ArrowUpward
+        EntrySortOrder.NewestFirst, EntrySortOrder.NameDesc, EntrySortOrder.SizeDesc -> R.drawable.fluent_arrow_down
+        else -> R.drawable.fluent_arrow_up
     }
-    Icon(icon, null, modifier, tint = color)
+    FluentIcon(icon, color, modifier)
 }
 
 @Composable
 fun FileTypeFilterOptionIcon(filter: FileTypeFilter, color: Color, modifier: Modifier = Modifier) {
     val icon = when (filter) {
-        FileTypeFilter.All -> Icons.Outlined.SelectAll
-        FileTypeFilter.Image -> Icons.Outlined.Image
-        FileTypeFilter.Video -> Icons.Outlined.Movie
-        FileTypeFilter.Audio -> Icons.Outlined.MusicNote
-        FileTypeFilter.Document -> Icons.Outlined.Description
-        FileTypeFilter.Archive -> Icons.Outlined.FolderZip
-        FileTypeFilter.Other -> Icons.Outlined.InsertDriveFile
+        FileTypeFilter.All -> R.drawable.fluent_select_all
+        FileTypeFilter.Image -> R.drawable.fluent_image
+        FileTypeFilter.Video -> R.drawable.fluent_movies_and_tv
+        FileTypeFilter.Audio -> R.drawable.fluent_music_note_2
+        FileTypeFilter.Document -> R.drawable.fluent_document_text
+        FileTypeFilter.Archive -> R.drawable.fluent_folder_zip
+        FileTypeFilter.Other -> R.drawable.fluent_document
     }
-    Icon(icon, null, modifier, tint = color)
+    FluentIcon(icon, color, modifier)
 }
 
 @Composable
@@ -869,13 +854,13 @@ fun EntrySortDropdownButton(
     val iconTint = if (expanded || selectedOrder != EntrySortOrder.NewestFirst) {
         AppColors.Primary
     } else {
-        AppColors.OnSurface.copy(alpha = 0.88f)
+        AppColors.OnSurface
     }
 
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(48.dp).clip(RoundedCornerShape(6.dp))
+                .size(48.dp)
                 .clickable(
                     interactionSource = buttonInteraction,
                     indication = androidx.compose.material3.ripple(),
@@ -927,12 +912,7 @@ fun EntrySortDropdownButton(
                         for (option in groupItems) {
                             val isSelected = option == selectedOrder
                             val rowInteraction = remember { MutableInteractionSource() }
-                            val semanticColor = when (option) {
-                                EntrySortOrder.NewestFirst, EntrySortOrder.OldestFirst -> AppColors.Primary
-                                EntrySortOrder.NameAsc, EntrySortOrder.NameDesc -> AppColors.Tertiary
-                                EntrySortOrder.SizeDesc, EntrySortOrder.SizeAsc -> AppColors.Primary
-                            }
-                            val optionIconTint = if (isSelected) semanticColor else semanticColor.copy(alpha = 0.86f)
+                            val optionIconTint = if (isSelected) AppColors.Primary else AppColors.OnSurface
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -983,22 +963,7 @@ fun EntrySortDropdownButton(
                                     )
                                 }
                                 if (isSelected) {
-                                    Canvas(modifier = Modifier.size(14.dp)) {
-                                        val checkPath = Path().apply {
-                                            moveTo(size.width * 0.16f, size.height * 0.52f)
-                                            lineTo(size.width * 0.42f, size.height * 0.78f)
-                                            lineTo(size.width * 0.84f, size.height * 0.26f)
-                                        }
-                                        drawPath(
-                                            path = checkPath,
-                                            color = AppColors.Primary,
-                                            style = Stroke(
-                                                width = 1.9.dp.toPx(),
-                                                cap = StrokeCap.Round,
-                                                join = StrokeJoin.Round,
-                                            ),
-                                        )
-                                    }
+                                    FluentIcon(R.drawable.fluent_checkmark, AppColors.Primary, Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -1018,11 +983,7 @@ fun FilePathBar(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val badgeTint = when (section) {
-        FileToolSection.Directory -> AppColors.Primary
-        FileToolSection.Project -> AppColors.Tertiary
-        FileToolSection.SystemStorage -> AppColors.Primary
-    }
+    val badgeTint = AppColors.OnSurface
 
     Row(
         modifier = modifier
@@ -1086,7 +1047,7 @@ private fun FileListContent(
     onItemLongClick: (FileNode) -> Unit,
 ) {
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-        LazyGroupedCardList(entries, key = { it.id }) { node ->
+        LazyGroupedCardList(entries, key = { it.id }, bottomPadding = if (isSelectionMode) 14.dp else QuickActionClearance) { node ->
             val isSelected = node.id in selectedIds
             val interactionSource = remember { MutableInteractionSource() }
 
@@ -1212,7 +1173,7 @@ private fun FileGridContent(
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = if (isSelectionMode) 14.dp else QuickActionClearance),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(count = (entries.size + 1) / 2, key = { row -> entries[row * 2].id }) { row ->
@@ -1234,7 +1195,7 @@ private fun FileGridContent(
                                     .heightIn(min = 112.dp)
                                     .clip(cellShape)
                                     .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
-                                    .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
+                                    .border(1.dp, AppColors.Outline, cellShape)
                                     .combinedClickable(
                                         interactionSource = interactionSource,
                                         indication = androidx.compose.material3.ripple(),
@@ -1570,6 +1531,6 @@ internal fun PropertiesButton(name: String, onClick: () -> Unit) {
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        OpInfoIcon(AppColors.Primary, Modifier.size(20.dp))
+        OpInfoIcon(AppColors.OnSurface, Modifier.size(42.dp).dockSurface().padding(10.dp))
     }
 }

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,11 +61,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -101,6 +96,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.termux.x.R
 import com.termux.x.ui.model.EditExtensionFilter
 import com.termux.x.ui.model.EditSearchScope
 import com.termux.x.ui.model.EntrySortOrder
@@ -265,7 +261,7 @@ internal fun NotesToolScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                EntryArtwork(iconSize = 26.dp)
+                EditToolIcon(AppColors.OnSurface, Modifier.size(26.dp))
                 Text(
                     text = "编辑",
                     style = TextStyle(
@@ -281,14 +277,11 @@ internal fun NotesToolScreen(
 
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
+            Row(Modifier.height(48.dp).dockSurface(), verticalAlignment = Alignment.CenterVertically) {
                 val toggleInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .size(48.dp).clip(RoundedCornerShape(6.dp))
+                        .size(48.dp)
                         .clickable(
                             interactionSource = toggleInteraction,
                             indication = androidx.compose.material3.ripple(),
@@ -307,20 +300,22 @@ internal fun NotesToolScreen(
                 ) {
                     if (viewMode == FileViewMode.List) {
                         GridToggleIcon(
-                            color = AppColors.OnSurface.copy(alpha = 0.88f),
+                            color = AppColors.OnSurface,
                             modifier = Modifier.size(22.dp),
                         )
                     } else {
                         ListToggleIcon(
-                            color = AppColors.OnSurface.copy(alpha = 0.88f),
+                            color = AppColors.OnSurface,
                             modifier = Modifier.size(22.dp),
                         )
                     }
                 }
+                DockDivider()
                 EntrySortDropdownButton(
                     selectedOrder = storeState.sortOrder,
                     onSelectOrder = onChangeSortOrder,
                 )
+                DockDivider()
                 EditExtensionFilterDropdownButton(
                     selectedFilter = extensionFilter,
                     onSelectFilter = onChangeExtensionFilter,
@@ -484,7 +479,7 @@ internal fun NotesToolScreen(
                     }
                 }
             } else if (viewMode == FileViewMode.List) {
-                LazyGroupedCardList(displayedNotes, key = { it.id }) { note ->
+                LazyGroupedCardList(displayedNotes, key = { it.id }, bottomPadding = if (isSelectionMode) 14.dp else QuickActionClearance) { note ->
                     val isSelected = note.id in selectedNoteIds
                     val trimmedQuery = searchQuery.trim()
                     val isGlobalSearching = trimmedQuery.isNotEmpty() && searchScope == EditSearchScope.Global
@@ -652,7 +647,7 @@ internal fun NotesToolScreen(
                 val cellShape = remember { RoundedCornerShape(8.dp) }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = if (isSelectionMode) 14.dp else QuickActionClearance),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(
@@ -673,7 +668,7 @@ internal fun NotesToolScreen(
                                             .heightIn(min = 112.dp)
                                             .clip(cellShape)
                                             .background(if (isSelected) AppColors.SecondaryContainer else AppColors.SurfaceContainerLow)
-                                            .border(0.75.dp, AppColors.OutlineVariant.copy(alpha = 0.6f), cellShape)
+                                            .border(1.dp, AppColors.Outline, cellShape)
                                             .combinedClickable(
                                                 interactionSource = itemInteraction,
                                                 indication = androidx.compose.material3.ripple(),
@@ -776,12 +771,15 @@ internal fun NotesToolScreen(
                     }
                 }
             }
+            if (!isSelectionMode) {
+                QuickActions(onCreate = onRequestCreateNote) { button ->
+                    GroupAction(storeState.currentGroupName(), onRequestOpenGroups, button)
+                }
+            }
         }
 
         if (!isSelectionMode) {
-            WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote) { button ->
-                GroupAction(storeState.currentGroupName(), onRequestOpenGroups, button)
-            }
+            WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool)
         } else {
             NotesSelectionBottomPanel(
                 selectedCount = selectedNotes.size,
@@ -820,7 +818,7 @@ private fun NotesSelectionBottomPanel(
         DockDivider()
         SelectionAction("分组", onMoveGroup) { color, size -> FileFolderIcon(color, size) }
         DockDivider()
-        SelectionAction("导出", onExport) { color, size -> OpCopyIcon(color, size) }
+        SelectionAction("导出", onExport) { color, size -> FluentIcon(R.drawable.fluent_arrow_export, color, size) }
         DockDivider()
         SelectionAction("删除", onDelete, isDanger = true) { color, size -> OpDeleteTrashIcon(color, size) }
     }
@@ -1243,7 +1241,7 @@ private fun SwipeableGroupCapsuleRow(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    PencilEditIcon(
+                    OpRenamePencilIcon(
                         color = AppColors.Primary,
                         modifier = Modifier.size(14.dp),
                     )
@@ -1270,7 +1268,7 @@ private fun SwipeableGroupCapsuleRow(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    CloseCrossIcon(
+                    OpDeleteTrashIcon(
                         color = AppColors.Error,
                         modifier = Modifier.size(13.dp),
                     )
@@ -1344,7 +1342,8 @@ private fun SwipeableGroupCapsuleRow(
             )
 
             if (isSelected) {
-                CheckMarkIcon(
+                FluentIcon(
+                    R.drawable.fluent_checkmark,
                     color = AppColors.Primary,
                     modifier = Modifier
                         .padding(start = 10.dp, end = 16.dp)
@@ -1713,13 +1712,13 @@ private fun EditExtensionFilterDropdownButton(
     val iconTint = if (expanded || isFiltered) {
         AppColors.Primary
     } else {
-        AppColors.OnSurface.copy(alpha = 0.88f)
+        AppColors.OnSurface
     }
 
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .size(48.dp).clip(RoundedCornerShape(6.dp))
+                .size(48.dp)
                 .clickable(
                     interactionSource = buttonInteraction,
                     indication = androidx.compose.material3.ripple(),
@@ -1798,71 +1797,5 @@ fun rememberUnifiedSheetHeight(): Dp {
     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     return remember(screenHeightDp) {
         (screenHeightDp * 0.58f).coerceIn(450f, 520f).dp
-    }
-}
-@Composable
-internal fun CheckMarkIcon(
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val strokeWidth = 1.8.dp.toPx()
-        val path = Path().apply {
-            moveTo(size.width * 0.16f, size.height * 0.52f)
-            lineTo(size.width * 0.40f, size.height * 0.76f)
-            lineTo(size.width * 0.84f, size.height * 0.26f)
-        }
-        drawPath(
-            path = path,
-            color = color,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-    }
-}
-@Composable
-internal fun PencilEditIcon(
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val strokeWidth = 1.4.dp.toPx()
-        val path = Path().apply {
-            moveTo(size.width * 0.18f, size.height * 0.82f)
-            lineTo(size.width * 0.24f, size.height * 0.58f)
-            lineTo(size.width * 0.68f, size.height * 0.14f)
-            lineTo(size.width * 0.86f, size.height * 0.32f)
-            lineTo(size.width * 0.42f, size.height * 0.76f)
-            close()
-        }
-        drawPath(
-            path = path,
-            color = color,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-    }
-}
-
-@Composable
-internal fun CloseCrossIcon(
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val strokeWidth = 1.6.dp.toPx()
-        val inset = size.width * 0.18f
-        drawLine(
-            color = color,
-            start = Offset(inset, inset),
-            end = Offset(size.width - inset, size.height - inset),
-            strokeWidth = strokeWidth,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = color,
-            start = Offset(size.width - inset, inset),
-            end = Offset(inset, size.height - inset),
-            strokeWidth = strokeWidth,
-            cap = StrokeCap.Round,
-        )
     }
 }

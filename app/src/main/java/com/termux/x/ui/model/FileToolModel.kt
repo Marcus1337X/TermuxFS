@@ -432,6 +432,11 @@ object FileRules {
         else section.rootDisplayPath + "/" + relative.joinToString("/")
     }
 
+    fun terminalProject(section: FileToolSection, parent: List<String>?, selection: List<FileNode>): String? {
+        if (section != FileToolSection.Project || parent == null || !isProjectStorageRoot(parent)) return null
+        return selection.singleOrNull()?.takeIf { it.type == FileEntryType.ProjectFolder }?.name
+    }
+
     fun isProjectStorageRoot(homeSegments: List<String>): Boolean =
         homeSegments.size == 1 && homeSegments[0] == PROJECT_STORAGE_DIR_NAME
 

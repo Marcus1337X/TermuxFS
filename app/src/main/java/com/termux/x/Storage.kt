@@ -12,9 +12,11 @@ import com.termux.x.ui.model.FileEntryType
 import com.termux.x.ui.model.FileNode
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import java.util.Properties
 
 class Storage(context: Context, private val home: Uri?) {
     companion object {
@@ -92,6 +94,28 @@ class Storage(context: Context, private val home: Uri?) {
         } else if (path.isNotEmpty()) {
             access(path) {}
         }
+    }
+
+    fun terminalDirectory(project: String): String {
+        val path = projectsRoot + project
+        access(path) {
+            check(OsConstants.S_ISDIR(Os.fstat(it.fileDescriptor).st_mode)) { "项目目录不存在" }
+        }
+        val configs = listOf(listOf(".termux"), listOf(".config", "termux"))
+        for (folder in configs) {
+            val file = folder + "termux.properties"
+            val text = try {
+                read(file)
+            } catch (_: FileNotFoundException) {
+                continue
+            }
+            val properties = Properties().apply { load(text.reader()) }
+            check(properties.getProperty("allow-external-apps")?.trim().toBoolean()) {
+                "请在 ~/${file.joinToString("/")} 中设置 allow-external-apps=true"
+            }
+            return id(path)
+        }
+        error("请在 ~/.termux/termux.properties 中设置 allow-external-apps=true")
     }
 
     fun initialize() {
