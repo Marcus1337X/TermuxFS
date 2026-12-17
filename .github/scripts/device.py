@@ -104,7 +104,34 @@ def preview():
             break
         shell("input", "swipe", "24", "1550", "24", "690", "650")
     assert "预览结束" in xml
-    assert not any("net::ERR_" in item.read_text() for item in out.glob("preview-*.xml"))
+    pages = [item.read_text() for item in out.glob("preview-*.xml")]
+    assert not any("net::ERR_" in page for page in pages)
+    assert not any(int(h) < 40 for page in pages for h in re.findall(r'height=(\d+)', page))
+    errors = [line for line in shell("logcat", "-d", "-s", "chromium").splitlines()
+              if "Uncaught" in line and "preview.termuxfs.invalid" in line]
+    assert not errors, errors
+    click("取消")
+    shell("input", "keyevent", "KEYCODE_BACK")
+    find("/home")
+    click("搜索文件或目录")
+    shell("input", "text", "p")
+    find("取消")
+    shell("input", "keyevent", "KEYCODE_DEL")
+    find("取消")
+    snapshot("empty-search")
+    shell("input", "keyevent", "KEYCODE_DEL")
+    find("preview.md")
+    assert 'text="取消"' not in (out / "view.xml").read_text()
+    snapshot("after-backspace")
+    click("搜索文件或目录")
+    shell("input", "text", "preview")
+    find("preview.md")
+    shell("input", "tap", "500", "960")
+    find("取消")
+    click("preview.md")
+    sleep(2)
+    snapshot("one-tap-result")
+    find("preview.md")
 
 
 try:
