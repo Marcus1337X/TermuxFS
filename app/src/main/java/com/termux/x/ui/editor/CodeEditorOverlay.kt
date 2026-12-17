@@ -97,12 +97,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.CompositingStrategy
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1038,10 +1033,6 @@ fun CodeEditorOverlay(
                                 bottom = scrollPastEndDp,
                             ),
                     ) {
-                        val rendered = textLayoutResult
-                        val textLayer = if (wordWrap && rendered != null && rendered.size.height > drawHeight &&
-                            rendered.layoutInput.text.spanStyles.isNotEmpty()
-                        ) rememberGraphicsLayer() else null
                         val selectionColors = remember(fieldValue.selection.collapsed) {
                             TextSelectionColors(
                                 handleColor = if (fieldValue.selection.collapsed) {
@@ -1070,19 +1061,9 @@ fun CodeEditorOverlay(
                                         },
                                     )
                                     .drawWithContent {
-                                        val top = (drawTop - topPaddingPx).roundToInt().toFloat()
-                                        if (textLayer != null) {
-                                            val fullSize = size
-                                            textLayer.compositingStrategy = CompositingStrategy.Offscreen
-                                            textLayer.record(IntSize(size.width.roundToInt(), drawHeight.roundToInt())) {
-                                                drawContext.size = fullSize
-                                                translate(top = -top) { this@drawWithContent.drawContent() }
-                                            }
-                                            translate(top = top) { drawLayer(textLayer) }
-                                        } else {
-                                            clipRect(top = top, bottom = top + drawHeight) {
-                                                this@drawWithContent.drawContent()
-                                            }
+                                        val top = drawTop - topPaddingPx
+                                        clipRect(top = top, bottom = top + drawHeight) {
+                                            this@drawWithContent.drawContent()
                                         }
                                         if (caretVisible && editorFocused && fieldValue.selection.collapsed &&
                                             fieldValue.selection.start in window.start..window.end
@@ -1129,7 +1110,7 @@ fun CodeEditorOverlay(
                     animationSpec = if (scrolling) tween(60) else tween(280, delayMillis = 450),
                     label = "编辑器滚动条",
                 )
-                Canvas(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight()) {
+                Canvas(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight().graphicsLayer()) {
                     if (thumbAlpha <= 0f) return@Canvas
                     val visible = size.height - settledImeOcclusionPx - bottomOverlayHeightPx
                     val content = (textLayoutResult?.size?.height ?: return@Canvas) + topPaddingPx

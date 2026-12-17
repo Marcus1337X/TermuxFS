@@ -197,6 +197,8 @@ def measure_colors(prefix=""):
         stats = shell("dumpsys", "gfxinfo", package)
         (out / (name + ".txt")).write_text(stats)
         print(name, stats.split("HISTOGRAM:")[0][-850:], flush=True)
+        frames = shell("dumpsys", "gfxinfo", package, "framestats")
+        (out / (name + "-frames.txt")).write_text(frames)
         snapshot(name + "-end")
         shell("input", "keyevent", "KEYCODE_BACK")
         find("/home")
