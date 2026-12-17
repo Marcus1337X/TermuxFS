@@ -1,9 +1,8 @@
 package com.termux.x.ui.editor
 
-import org.apache.commons.io.input.CharSequenceInputStream
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.SequenceInputStream
-import java.nio.CharBuffer
 import java.util.Collections
 
 private val consoleBridge = """
@@ -31,8 +30,38 @@ private val consoleBridge = """
         </script>
     """.trimIndent()
 
-internal fun previewStream(kind: EditorPreviewKind, raw: String): InputStream {
-    if (kind == EditorPreviewKind.JavaScript) {
+internal class WebPreviewSource(kind: EditorPreviewKind, raw: String) {
+    private val page: () -> InputStream by lazy {
+        if (kind == EditorPreviewKind.JavaScript) {
+            val bytes = scriptPage(raw).toByteArray()
+            return@lazy { bytes.inputStream() }
+        }
+        val bytes = raw.toByteArray()
+        val head = raw.indexOf("<head", ignoreCase = true)
+        val split = if (head >= 0) raw.indexOf('>', head) + 1 else 0
+        val offset = raw.substring(0, split).toByteArray().size
+        val open: () -> InputStream = {
+            val parts = if (split > 0) {
+                listOf(
+                    ByteArrayInputStream(bytes, 0, offset),
+                    consoleBridge.byteInputStream(),
+                    ByteArrayInputStream(bytes, offset, bytes.size - offset),
+                )
+            } else {
+                listOf(
+                    """<!DOCTYPE html><html><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />$consoleBridge</head><body>""".byteInputStream(),
+                    bytes.inputStream(),
+                    "</body></html>".byteInputStream(),
+                )
+            }
+            SequenceInputStream(Collections.enumeration(parts))
+        }
+        open
+    }
+
+    fun open(): InputStream = page()
+
+    private fun scriptPage(raw: String): String {
         val safeJs = raw.replace("</script>", "<\\/script>")
         return """
             <!DOCTYPE html>
@@ -57,25 +86,6 @@ internal fun previewStream(kind: EditorPreviewKind, raw: String): InputStream {
               </script>
             </body>
             </html>
-        """.trimIndent().byteInputStream()
+        """.trimIndent()
     }
-
-    fun source(start: Int, end: Int): InputStream = CharSequenceInputStream.builder()
-        .setCharSequence(CharBuffer.wrap(raw, start, end))
-        .setCharset(Charsets.UTF_8)
-        .setBufferSize(32768)
-        .get()
-
-    val head = raw.indexOf("<head", ignoreCase = true)
-    val split = if (head >= 0) raw.indexOf('>', head) + 1 else 0
-    val parts = if (split > 0) {
-        listOf(source(0, split), consoleBridge.byteInputStream(), source(split, raw.length))
-    } else {
-        listOf(
-            """<!DOCTYPE html><html><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />$consoleBridge</head><body>""".byteInputStream(),
-            source(0, raw.length),
-            "</body></html>".byteInputStream(),
-        )
-    }
-    return SequenceInputStream(Collections.enumeration(parts))
 }

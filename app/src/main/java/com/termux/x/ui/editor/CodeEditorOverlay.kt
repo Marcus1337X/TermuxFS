@@ -2124,6 +2124,7 @@ private fun WebPreviewOverlay(
                 .weight(1f)
                 .fillMaxWidth(),
             factory = { ctx ->
+                val page = WebPreviewSource(previewKind, content)
                 WebView(ctx).apply {
                     setBackgroundColor(EditorColors.Background.toArgb())
                     settings.blockNetworkLoads = true
@@ -2144,7 +2145,7 @@ private fun WebPreviewOverlay(
                         ): WebResourceResponse? {
                             val uri = request?.url ?: return null
                             if (request.isForMainFrame && uri.toString() == previewPageUrl) {
-                                return WebResourceResponse("text/html", "UTF-8", previewStream(previewKind, content))
+                                return WebResourceResponse("text/html", "UTF-8", page.open())
                             }
                             if (uri.scheme == "data") return null
                             return WebResourceResponse(
