@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.x.R
@@ -38,6 +39,8 @@ import com.termux.x.ui.theme.AppColors as Palette
 private val HintHeight = 16.dp
 private val QuickActionHeight = 44.dp
 private val NavigationHeight = 60.dp
+
+internal fun Density.workspaceDockHeightPx() = QuickActionHeight.roundToPx() + NavigationHeight.roundToPx()
 
 @Composable
 internal fun DockDivider() {

@@ -319,26 +319,43 @@ fun SheetSingleActionButton(
 @Composable
 fun SheetDualActionButtons(
     confirmLabel: String,
+    cancelLabel: String,
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
-    cancelLabel: String = "取消",
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val size = Modifier.weight(1f).heightIn(min = UnifiedSheetTokens.ActionButtonHeight)
+        TextButton(onCancel, size) { Text(cancelLabel) }
+        Button(onConfirm, size) { Text(confirmLabel) }
+    }
+}
+
+@Composable
+internal fun WorkspaceDialogActions(
+    confirmLabel: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
     cancelEnabled: Boolean = true,
     confirmEnabled: Boolean = true,
     isDanger: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onCancel, Modifier.weight(1f).heightIn(min = 48.dp), enabled = cancelEnabled) {
-            Text(cancelLabel)
-        }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(
-            onClick = onConfirm,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            enabled = confirmEnabled,
-            colors = if (isDanger) ButtonDefaults.buttonColors(
-                containerColor = colors.error, contentColor = colors.onError,
-            ) else ButtonDefaults.buttonColors(),
-        ) { Text(confirmLabel) }
+            onClick = if (isDanger) onConfirm else onCancel,
+            modifier = Modifier.weight(2f).heightIn(min = UnifiedSheetTokens.ActionButtonHeight),
+            enabled = if (isDanger) confirmEnabled else cancelEnabled,
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isDanger) colors.error.copy(alpha = 0.12f) else colors.surfaceContainerHighest,
+                contentColor = if (isDanger) colors.error else colors.onSurface,
+            ),
+        ) { Text(if (isDanger) confirmLabel else "取消") }
+        Button(
+            onClick = if (isDanger) onCancel else onConfirm,
+            modifier = Modifier.weight(3f).heightIn(min = UnifiedSheetTokens.ActionButtonHeight),
+            enabled = if (isDanger) cancelEnabled else confirmEnabled,
+            shape = CircleShape,
+        ) { Text(if (isDanger) "取消" else confirmLabel) }
     }
 }

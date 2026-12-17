@@ -57,7 +57,7 @@ fun ChevronRightSmallIcon(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun ReturnRootIcon(color: Color, modifier: Modifier = Modifier) {
-    Icon(painterResource(R.drawable.return_root), null, modifier, tint = color)
+    FluentIcon(R.drawable.fluent_home, color, modifier)
 }
 
 @Composable

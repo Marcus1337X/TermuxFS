@@ -250,7 +250,7 @@ fun FileRenameDialog(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        SheetDualActionButtons(
+        WorkspaceDialogActions(
             confirmLabel = "命名",
             confirmEnabled = canConfirm,
             onCancel = requestDismiss,
@@ -671,7 +671,7 @@ fun FileDeleteConfirmDialog(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        SheetDualActionButtons(
+        WorkspaceDialogActions(
             confirmLabel = "删除",
             confirmEnabled = blockedReason == null,
             isDanger = true,
@@ -719,12 +719,11 @@ fun TargetDirectoryPickerSheet(
 
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val pickerHeight = with(density) { listHeightPx.toDp().coerceAtLeast(336.dp) }
+    val viewportHeight = with(density) { listHeightPx.toDp() }
     val dismissThresholdPx = with(density) { 88.dp.toPx() }
-    var sheetHeightPx by remember {
-        mutableIntStateOf(with(density) { pickerHeight.toPx().toInt() })
-    }
-    val offsetY = remember { Animatable(with(density) { pickerHeight.toPx() }) }
+    val view = LocalView.current
+    var sheetHeightPx by remember { mutableIntStateOf(view.height) }
+    val offsetY = remember { Animatable(sheetHeightPx.toFloat()) }
     var isClosing by remember { mutableStateOf(false) }
 
     LaunchedEffect(folderMessageVersion) {
@@ -885,7 +884,6 @@ fun TargetDirectoryPickerSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(pickerHeight)
                 .onSizeChanged { if (it.height > 0) sheetHeightPx = it.height }
                 .graphicsLayer { translationY = offsetY.value }
                 .tactileSurface(
@@ -899,13 +897,13 @@ fun TargetDirectoryPickerSheet(
                 .padding(
                     start = UnifiedSheetTokens.HorizontalPadding,
                     end = UnifiedSheetTokens.HorizontalPadding,
-                    top = 10.dp,
-                    bottom = 16.dp,
+                    top = 4.dp,
+                    bottom = 8.dp,
                 ),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 UnifiedSheetDragHandle()
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 SheetTitleHeader(
                     title = "选择目录",
@@ -925,11 +923,13 @@ fun TargetDirectoryPickerSheet(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                val directoryList = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .height(viewportHeight)
                 if (pinnedLocations.isEmpty() && subDirectories.isEmpty()) {
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
+                        modifier = directoryList,
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -944,9 +944,7 @@ fun TargetDirectoryPickerSheet(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
+                        modifier = directoryList,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 8.dp),
                     ) {
@@ -1094,7 +1092,7 @@ fun TargetDirectoryPickerSheet(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                SheetDualActionButtons(
+                WorkspaceDialogActions(
                     confirmLabel = confirmButtonText,
                     cancelEnabled = !isExecuting,
                     confirmEnabled = canConfirm,
@@ -1271,7 +1269,7 @@ private fun PickerNewFolderDialog(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        SheetDualActionButtons(
+        WorkspaceDialogActions(
             confirmLabel = "创建",
             confirmEnabled = canConfirm,
             onCancel = requestDismiss,
@@ -1392,17 +1390,16 @@ fun ArchiveDialog(
         }
         Spacer(Modifier.height(14.dp))
         SheetSingleActionButton(
-            label = if (extract) "解压至当前目录" else "压缩至当前目录",
-            enabled = error == null && currentError == null,
-            onClick = { keyboard?.hide(); onCurrent(output) },
-        )
-        Spacer(Modifier.height(10.dp))
-        SheetSingleActionButton(
-            label = if (extract) "解压至指定目录" else "压缩至指定目录",
+            label = "指定目录",
             enabled = error == null,
             onClick = { keyboard?.hide(); onChooseDirectory(output) },
         )
         Spacer(Modifier.height(10.dp))
-        SheetSingleActionButton(label = "取消", isPrimary = false, onClick = close)
+        WorkspaceDialogActions(
+            confirmLabel = "当前目录",
+            confirmEnabled = error == null && currentError == null,
+            onCancel = close,
+            onConfirm = { keyboard?.hide(); onCurrent(output) },
+        )
     }
 }

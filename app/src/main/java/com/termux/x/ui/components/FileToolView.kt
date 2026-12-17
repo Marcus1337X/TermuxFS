@@ -1569,7 +1569,7 @@ fun CreateFileEntryModal(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        SheetDualActionButtons(
+        WorkspaceDialogActions(
             confirmLabel = "创建",
             confirmEnabled = canConfirm,
             onCancel = requestDismiss,

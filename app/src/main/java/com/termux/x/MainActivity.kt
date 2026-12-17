@@ -19,8 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.termux.x.ui.components.*
@@ -28,6 +30,7 @@ import com.termux.x.ui.editor.CodeEditorOverlay
 import com.termux.x.ui.model.*
 import com.termux.x.ui.theme.*
 import kotlinx.coroutines.*
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -238,7 +241,11 @@ private fun Workspace() {
     }
 
     var listHeightPx by remember { mutableIntStateOf(0) }
-    val listModifier = Modifier.onSizeChanged { listHeightPx = it.height }
+    val dockHeightPx = with(LocalDensity.current) { workspaceDockHeightPx() }
+    val listModifier = Modifier.onGloballyPositioned { list ->
+        val page = list.parentLayoutCoordinates ?: return@onGloballyPositioned
+        listHeightPx = (page.size.height - list.positionInParent().y.roundToInt() - dockHeightPx).coerceAtLeast(0)
+    }
     BackHandler(selected.isNotEmpty()) { selected = emptySet() }
     if (editing) {
         NotesToolScreen(

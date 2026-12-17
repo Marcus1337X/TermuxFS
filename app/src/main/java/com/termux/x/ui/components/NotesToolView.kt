@@ -1079,7 +1079,7 @@ fun NotesGroupManagerSheet(
                     ),
                 )
                 Spacer(modifier = Modifier.height(18.dp))
-                SheetDualActionButtons(
+                WorkspaceDialogActions(
                     confirmLabel = "删除",
                     isDanger = true,
                     onCancel = requestDismiss,
@@ -1432,7 +1432,7 @@ private fun NoteGroupNameSheet(
             )
         }
         Spacer(modifier = Modifier.height(18.dp))
-        SheetDualActionButtons(
+        WorkspaceDialogActions(
             confirmLabel = confirmLabel,
             confirmEnabled = canConfirm,
             onCancel = requestDismiss,
@@ -1546,7 +1546,7 @@ fun CreateNoteSheet(
             )
         }
         Spacer(modifier = Modifier.height(18.dp))
-        SheetDualActionButtons(
+        WorkspaceDialogActions(
             confirmLabel = "创建",
             confirmEnabled = canConfirm,
             onCancel = requestDismiss,
