@@ -98,18 +98,21 @@ class Storage(context: Context, private val home: Uri?) {
 
     fun terminalDirectory(project: String): String {
         val path = projectsRoot + project
-        access(path) {
-            check(OsConstants.S_ISDIR(Os.fstat(it.fileDescriptor).st_mode)) { "项目目录不存在" }
-        }
+        check(entry(path).isDirectory) { "项目目录不存在" }
+        checkDirectory(path)
         val configs = listOf(listOf(".termux"), listOf(".config", "termux"))
         for (folder in configs) {
             val file = folder + "termux.properties"
-            val text = try {
-                read(file)
+            val properties = Properties()
+            try {
+                access(file) { descriptor ->
+                    ParcelFileDescriptor.AutoCloseInputStream(descriptor.dup()).bufferedReader().use {
+                        properties.load(it)
+                    }
+                }
             } catch (_: FileNotFoundException) {
                 continue
             }
-            val properties = Properties().apply { load(text.reader()) }
             check(properties.getProperty("allow-external-apps")?.trim().toBoolean()) {
                 "请在 ~/${file.joinToString("/")} 中设置 allow-external-apps=true"
             }
