@@ -83,6 +83,13 @@ def preview():
     sleep(2)
     find("preview.md")
     snapshot("editor")
+    shell("input", "tap", "360", "712")
+    sleep(1)
+    shell("input", "keyevent", "KEYCODE_BACK")
+    sleep(1)
+    shell("input", "swipe", "650", "1500", "650", "1130", "700")
+    sleep(2)
+    snapshot("before-preview")
     buttons = []
     for node in ET.parse(out / "view.xml").iter("node"):
         if node.get("clickable") == "true":
@@ -111,6 +118,8 @@ def preview():
               if "Uncaught" in line and "preview.termuxfs.invalid" in line]
     assert not errors, errors
     click("取消")
+    sleep(2)
+    snapshot("after-preview")
     shell("input", "keyevent", "KEYCODE_BACK")
     find("/home")
     click("搜索文件或目录")

@@ -145,6 +145,8 @@ import java.io.ByteArrayInputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+private data class PreviewOrigin(val selection: TextRange, val x: Int, val y: Int)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CodeEditorOverlay(
@@ -185,7 +187,7 @@ fun CodeEditorOverlay(
     var showSearchOptions by remember(documentId) { mutableStateOf(false) }
     var activeMatchIndex by remember(documentId) { mutableIntStateOf(0) }
 
-    var showPreview by remember(documentId) { mutableStateOf(false) }
+    var previewOrigin by remember(documentId) { mutableStateOf<PreviewOrigin?>(null) }
     var showUnsavedConfirm by remember(documentId) { mutableStateOf(false) }
     var localToast by remember(documentId) { mutableStateOf<String?>(null) }
     var localToastVersion by remember(documentId) { mutableIntStateOf(0) }
@@ -575,6 +577,16 @@ fun CodeEditorOverlay(
         fieldValue = fieldValue.copy(text = nextText, selection = TextRange(safeCursor))
     }
 
+    fun closePreview() {
+        val origin = previewOrigin ?: return
+        previewOrigin = null
+        fieldValue = fieldValue.copy(selection = origin.selection)
+        coroutineScope.launch {
+            verticalScroll.scrollTo(origin.y)
+            horizontalScroll.scrollTo(origin.x)
+        }
+    }
+
     fun requestClose() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
@@ -589,7 +601,7 @@ fun CodeEditorOverlay(
     BackHandler(enabled = true) {
         when {
             showUnsavedConfirm -> showUnsavedConfirm = false
-            showPreview -> showPreview = false
+            previewOrigin != null -> closePreview()
             showSearchBar -> closeSearchBar()
             else -> requestClose()
         }
@@ -698,13 +710,14 @@ fun CodeEditorOverlay(
 
     LaunchedEffect(fieldValue.selection.start, fieldValue.text) {
         val cursor = fieldValue.selection.start
-        if (cursor !in window.start..window.end && pendingScroll?.first != cursor) {
+        if (previewOrigin == null && cursor !in window.start..window.end && pendingScroll?.first != cursor) {
             windowAnchor = cursor
             pendingScroll = cursor to topMarginPx
         }
     }
 
-    LaunchedEffect(window, textLayoutResult, bodyHeightPx, windowed, logicalLineStarts, wordWrap) {
+    LaunchedEffect(window, textLayoutResult, bodyHeightPx, windowed, logicalLineStarts, wordWrap, previewOrigin) {
+        if (previewOrigin != null) return@LaunchedEffect
         val layout = textLayoutResult ?: return@LaunchedEffect
         val rendered = layout.layoutInput.text.text
         if (rendered.length != window.end - window.start) return@LaunchedEffect
@@ -833,7 +846,7 @@ fun CodeEditorOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(verticalScroll),
+                        .verticalScroll(verticalScroll, enabled = previewOrigin == null),
                 ) {
                     if (showGutter) {
                         val gutterWidthPx = with(density) { gutterWidthDp.toPx() }
@@ -943,7 +956,7 @@ fun CodeEditorOverlay(
                             .weight(1f)
                             .then(
                                 if (!wordWrap) {
-                                    Modifier.horizontalScroll(horizontalScroll)
+                                    Modifier.horizontalScroll(horizontalScroll, enabled = previewOrigin == null)
                                 } else {
                                     Modifier
                                 },
@@ -1183,9 +1196,9 @@ fun CodeEditorOverlay(
                         showToast("该文件类型暂不支持预览")
                     } else {
                         if (autosaveEnabled) performSave(silent = true)
+                        previewOrigin = PreviewOrigin(fieldValue.selection, horizontalScroll.value, verticalScroll.value)
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
-                        showPreview = true
                     }
                 },
                 onUndoClick = {
@@ -1225,8 +1238,7 @@ fun CodeEditorOverlay(
             FileActionToastPill(message = localToast.orEmpty())
         }
 
-        if (showPreview) {
-            val closePreview = { showPreview = false }
+        if (previewOrigin != null) {
             if (previewKind == EditorPreviewKind.Markdown) {
                 MarkdownPreview(
                     content = canonicalFullText(),
@@ -1234,7 +1246,7 @@ fun CodeEditorOverlay(
                     path = documentPath,
                     editorStyle = editorTextStyle,
                     dirty = isDirty,
-                    onClose = closePreview,
+                    onClose = ::closePreview,
                 )
             } else {
                 WebPreviewOverlay(
@@ -1242,7 +1254,7 @@ fun CodeEditorOverlay(
                     dirty = isDirty,
                     previewKind = previewKind,
                     content = canonicalFullText(),
-                    onClose = closePreview,
+                    onClose = ::closePreview,
                 )
             }
         }
