@@ -168,44 +168,6 @@ def html_preview():
     snapshot("returned")
 
 
-def isolate_gallery():
-    raw = Path(".github/scripts/media-preview.html").read_text()
-    start = raw.index("<script>const files")
-    end = raw.index("</script>", start)
-    variants = {
-        "normal": raw,
-        "no-css": re.sub(r"<style>.*?</style>", "", raw, flags=re.S),
-        "pixels": raw.replace("#deck{height:100%;height:100dvh}", "#deck{height:620px}"),
-        "fixed": raw.replace("#deck{height:100%;height:100dvh}", "#deck{position:fixed;inset:0}"),
-        "no-clip": raw.replace("overflow:hidden", "overflow:visible"),
-        "no-viewport": re.sub('<meta name="viewport".*?>', "", raw),
-        "minimal": "<!doctype html><html><head></head><body style='margin:0;height:100vh;overflow:hidden'><div style='height:100%;background:#f90'>TEST</div></body></html>",
-    }
-    probe = """<script>
-    setTimeout(()=>{
-       console.log("screen",innerWidth,innerHeight,document.documentElement.clientHeight,document.body.clientHeight,document.readyState);
-       for (const el of document.querySelectorAll('#deck, .stage, .browser, #items'))
-         console.log(el.id||el.className,el.clientWidth,el.clientHeight,el.childElementCount)
-    },500);
-    </script>"""
-    for name, text in variants.items():
-        shell("am", "force-stop", package)
-        run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/probe.html'"],
-            input=text.replace("</body>",probe+"</body>").encode(), check=True)
-        shell("am", "start", "-W", "-n", package + "/com.termux.x.MainActivity")
-        click("probe.html")
-        sleep(2)
-        find("probe.html")
-        x, y = preview_button()
-        shell("input", "tap", str(x), str(y))
-        sleep(5)
-        snapshot(name)
-        click("日志")
-        sleep(1)
-        snapshot(name + "-log")
-        print("Captured", name, len(text), flush=True)
-
-
 def media_preview():
     print(shell("dumpsys", "webviewupdate"), flush=True)
     click("媒体浏览与查看.html")
@@ -229,7 +191,10 @@ def media_preview():
             sleep(1)
             snapshot("console")
             raise AssertionError(name)
-    click("湖畔木屋.jpg")
+    row = next(node for node in ET.fromstring(xml).iter("node")
+               if "湖畔木屋.jpg" in node.get("text") and "属性" not in node.get("text"))
+    left, top, right, bottom = map(int, re.findall(r"\d+", row.get("bounds")))
+    shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
     sleep(2)
     snapshot("photo")
     shell("input", "swipe", "810", "960", "240", "960", "400")
@@ -328,9 +293,6 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
-    if getenv("ISOLATE") == "true":
-        isolate_gallery()
-        raise SystemExit(0)
     if test_media:
         media_preview()
         raise SystemExit(0)
