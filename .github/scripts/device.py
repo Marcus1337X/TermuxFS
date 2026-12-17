@@ -106,21 +106,35 @@ def large_html():
         png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 240, 240, 8, 2, 0, 0, 0))
         png += chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
         images.append("data:image/png;base64," + base64.b64encode(png).decode())
-    start = """<!doctype html><html><head><meta name="viewport" content="width=device-width"></head>
-<body><h2 id="status">Loading</h2><main></main><script>const images=""" + json.dumps(images) + ";const media='data:video/mp4;base64,"
+    start = """<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{background:#f7f8fa}
+html,body{margin:0;height:100%;overflow:hidden}
+#deck{height:100%;height:100dvh}
+main{display:flex;height:100%;justify-content:center}
+section{display:flex;flex:1;flex-direction:column;overflow:hidden;isolation:isolate}
+#items{overflow:auto;min-height:0}
+button{display:flex;align-items:center;width:100%;gap:16px;height:70px}
+img{width:48px;height:48px;object-fit:cover}
+</style></head><body>
+<svg style="position:absolute;width:0;height:0"><defs><symbol id="icon" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/></symbol></defs></svg>
+<div id="deck"><main><section>
+<h2 id="status">文件</h2><div id="items"></div>
+</section><section style="display:none"><video preload="metadata"></video></section></main></div>
+<script>const images=""" + json.dumps(images) + ";const media='data:video/mp4;base64,"
     end = """';
-for (const src of images) {
-    const image = new Image();
-    image.width = 84;
-    image.src = src;
-    document.querySelector('main').append(image);
-}
+const list = document.getElementById('items')
+list.innerHTML = images.map((src,i) => '<button><img src="' + src + '">图片 ' + i + '<svg width="20" height="20"><use href="#icon"/></svg></button>').join('')
 window.onload = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-    if ([...document.images].every(i => i.naturalWidth === 240) && media.length > 1400000)
+    if (list.clientHeight > 0 && document.images.length === 8 &&
+        [...document.images].every(i => i.naturalWidth === 240) && media.length > 1400000)
         document.getElementById('status').textContent = 'Ready ' + Date.now();
 }));
 </script></body></html>"""
-    return (start + "A" * (3370240 - len(start) - len(end)) + end).encode()
+    size = len((start + end).encode())
+    return (start + "A" * (3370240 - size) + end).encode()
 
 
 def html_preview():
