@@ -2092,6 +2092,8 @@ private fun RowScope.PreviewKey(label: String, active: Boolean = false, onClick:
     }
 }
 
+private const val previewPageUrl = "https://preview.termux.local/"
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun WebPreviewOverlay(
@@ -2115,18 +2117,7 @@ private fun WebPreviewOverlay(
             .statusBarsPadding().navigationBarsPadding(),
     ) {
         EditorTopHeader(fileName, 0, 0, 0, dirty, if (script) "JavaScript" else "HTML")
-        val htmlPayload = remember(content, previewKind, refreshSeed) {
-            buildSandboxedPreviewHtml(previewKind, content)
-        }
         val coroutineScope = rememberCoroutineScope()
-        var webViewRef by remember { mutableStateOf<WebView?>(null) }
-
-        DisposableEffect(Unit) {
-            onDispose {
-                webViewRef?.destroy()
-                webViewRef = null
-            }
-        }
 
         AndroidView(
             modifier = Modifier
@@ -2152,9 +2143,10 @@ private fun WebPreviewOverlay(
                             request: WebResourceRequest?,
                         ): WebResourceResponse? {
                             val uri = request?.url ?: return null
-                            if (uri.scheme == "data" || uri.host == "preview.termux.local") {
-                                return null
+                            if (request.isForMainFrame && uri.toString() == previewPageUrl) {
+                                return WebResourceResponse("text/html", "UTF-8", previewStream(previewKind, content))
                             }
+                            if (uri.scheme == "data") return null
                             return WebResourceResponse(
                                 "text/plain",
                                 "UTF-8",
@@ -2178,15 +2170,14 @@ private fun WebPreviewOverlay(
                         },
                         "TermuxXConsole",
                     )
-                    webViewRef = this
-                    tag = refreshSeed
-                    loadDataWithBaseURL("https://preview.termux.local/", htmlPayload, "text/html", "UTF-8", null)
                 }
             },
+            onReset = null,
+            onRelease = { it.destroy() },
             update = { view ->
                 if (view.tag != refreshSeed) {
                     view.tag = refreshSeed
-                    view.loadDataWithBaseURL("https://preview.termux.local/", htmlPayload, "text/html", "UTF-8", null)
+                    view.loadUrl(previewPageUrl)
                 }
             },
         )
@@ -2285,70 +2276,6 @@ private fun WebPreviewOverlay(
             PreviewDivider()
         }
     }
-}
-
-private fun buildSandboxedPreviewHtml(kind: EditorPreviewKind, raw: String): String {
-    val consoleBridge = """
-        <script>
-        (function() {
-          function fmt(args) {
-            return Array.prototype.slice.call(args).map(function(a) {
-              if (typeof a === 'object' && a !== null) {
-                try { return JSON.stringify(a); } catch (e) { return String(a); }
-              }
-              return String(a);
-            }).join(' ');
-          }
-          ['log', 'warn', 'error', 'info'].forEach(function(lvl) {
-            var orig = console[lvl];
-            console[lvl] = function() {
-              try { TermuxXConsole.postLog(lvl, fmt(arguments)); } catch (e) {}
-              if (orig) orig.apply(console, arguments);
-            };
-          });
-          window.onerror = function(msg, src, line) {
-            try { TermuxXConsole.postLog('error', msg + ' (L' + line + ')'); } catch (e) {}
-          };
-        })();
-        </script>
-    """.trimIndent()
-
-    if (kind == EditorPreviewKind.JavaScript) {
-        val safeJs = raw.replace("</script>", "<\\/script>")
-        return """
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <meta charset="UTF-8" />
-              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-              <style>
-                body { margin: 0; padding: 20px; background: #1A1B26; color: #A9B1D6; font-family: monospace; font-size: 13px; }
-                .box { padding: 14px; border-radius: 12px; background: #282E3D; border: 1px solid #7AA2F7; color: #E6EDF7; }
-              </style>
-              $consoleBridge
-            </head>
-            <body>
-              <div class="box">JavaScript 预览</div>
-              <script>
-                try {
-                  $safeJs
-                } catch (err) {
-                  console.error(err && err.stack ? err.stack : String(err));
-                }
-              </script>
-            </body>
-            </html>
-        """.trimIndent()
-    }
-
-    val headIndex = raw.indexOf("<head", ignoreCase = true)
-    if (headIndex >= 0) {
-        val headClose = raw.indexOf('>', headIndex)
-        if (headClose > headIndex) {
-            return raw.substring(0, headClose + 1) + consoleBridge + raw.substring(headClose + 1)
-        }
-    }
-    return "<!DOCTYPE html><html><head><meta charset=\"UTF-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />$consoleBridge</head><body>$raw</body></html>"
 }
 
 @Composable
