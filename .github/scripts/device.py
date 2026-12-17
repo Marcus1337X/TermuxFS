@@ -180,6 +180,27 @@ def media_pixels():
             for x in range(width // 5, width * 4 // 5, 8)]
 
 
+def measure_scroll():
+    click("媒体浏览与查看.html")
+    sleep(3)
+    find("媒体浏览与查看.html")
+    snapshot("start")
+    for name, count, start, end in (("forward", 18, 1810, 420), ("reverse", 10, 420, 1810)):
+        shell("dumpsys", "gfxinfo", package, "reset")
+        shell(f"for i in $(seq 1 {count}); do input swipe 540 {start} 540 {end} 190; sleep 0.3; done")
+        sleep(1)
+        stats = shell("dumpsys", "gfxinfo", package)
+        (out / (name + ".txt")).write_text(stats)
+        print(name, stats.split("HISTOGRAM:")[0][-850:], flush=True)
+        snapshot(name)
+        shell("input", "tap", "534", "900")
+        sleep(1)
+        snapshot(name + "-caret")
+        shell("input", "keyevent", "KEYCODE_BACK")
+        sleep(1)
+    find("媒体浏览与查看.html")
+
+
 def media_preview():
     print(shell("dumpsys", "webviewupdate"), flush=True)
     click("媒体浏览与查看.html")
@@ -279,7 +300,8 @@ try:
     adb("install", "TermuxFS.apk")
     termux("mkdir", "-p", "files/home/storage", "files/home/work")
     test_media = getenv("TEST_MEDIA") == "true"
-    if test_media:
+    test_scroll = getenv("TEST_SCROLL") == "true"
+    if test_media or test_scroll:
         source = Path(".github/scripts/media-preview.html").read_bytes()
         run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/媒体浏览与查看.html'"],
             input=source, check=True)
@@ -303,6 +325,9 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
+    if test_scroll:
+        measure_scroll()
+        raise SystemExit(0)
     if test_media:
         media_preview()
         raise SystemExit(0)
