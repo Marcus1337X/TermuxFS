@@ -5,6 +5,10 @@ on:
       build:
         description: Android workflow run ID
         required: true
+      preview:
+        description: Test Markdown preview only
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -12,6 +16,8 @@ jobs:
   device:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      TEST_PREVIEW: ${{ inputs.preview }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7

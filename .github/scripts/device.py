@@ -1,4 +1,6 @@
 from pathlib import Path
+from os import getenv
+from subprocess import run
 from subprocess import check_output
 from time import sleep
 import re
@@ -76,10 +78,43 @@ def termux(*args):
     return shell("run-as", "com.termux", *args)
 
 
+def preview():
+    click("preview.md")
+    sleep(2)
+    find("preview.md")
+    snapshot("editor")
+    buttons = []
+    for node in ET.parse(out / "view.xml").iter("node"):
+        if node.get("clickable") == "true":
+            x, y, r, b = map(int, re.findall(r"\d+", node.get("bounds")))
+            buttons.append(((y + b) // 2, (x + r) // 2))
+    y = max(row for row, col in buttons)
+    x = sorted(col for row, col in buttons if row == y)[1]
+    shell("input", "tap", str(x), str(y))
+    find("取消")
+    print(shell("dumpsys", "webviewupdate"), flush=True)
+    for i in range(6):
+        sleep(4)
+        name = f"preview-{i}"
+        snapshot(name)
+        shell("uiautomator", "dump", "/sdcard/view.xml")
+        xml = shell("cat", "/sdcard/view.xml")
+        (out / (name + ".xml")).write_text(xml)
+        if "预览结束" in xml:
+            break
+        shell("input", "swipe", "24", "1550", "24", "690", "650")
+    assert "预览结束" in xml
+    assert not any("net::ERR_" in item.read_text() for item in out.glob("preview-*.xml"))
+
+
 try:
     adb("install", "termux.apk")
     adb("install", "TermuxFS.apk")
     termux("mkdir", "-p", "files/home/storage", "files/home/work")
+    test_preview = getenv("TEST_PREVIEW") == "true"
+    if test_preview:
+        run(["adb", "shell", "run-as com.termux sh -c 'cat > files/home/preview.md'"],
+            input=Path(".github/scripts/preview.md").read_bytes(), check=True)
     package = "com.marcus1337x.termuxfs"
     shell("appops", "set", "--uid", package, "MANAGE_EXTERNAL_STORAGE", "allow")
     shell("am", "start", "-W", "-n", package + "/com.termux.x.MainActivity")
@@ -91,6 +126,9 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
+    if test_preview:
+        preview()
+        raise SystemExit(0)
     find("work")
     labels = {node.get("text") for node in ET.parse(out / "view.xml").iter("node")}
     assert labels.isdisjoint({"storage", "editor-storage", "project-storage"})
