@@ -96,6 +96,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -146,6 +147,8 @@ import java.io.IOException
 import java.io.ByteArrayInputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+private data class ScrollAnchor(val offset: Int, val screenY: Float, val scrollAtCapture: Int? = null)
 
 private data class PreviewOrigin(val selection: TextRange, val x: Int, val y: Int)
 
@@ -279,7 +282,7 @@ fun CodeEditorOverlay(
     }
 
     var windowAnchor by remember(documentId) { mutableIntStateOf(0) }
-    var pendingScroll by remember(documentId) { mutableStateOf<Pair<Int, Float>?>(null) }
+    var pendingScroll by remember(documentId) { mutableStateOf<ScrollAnchor?>(null) }
     var currentWindow by remember(logicalLineStarts, wordWrap) {
         mutableStateOf(EditorWindow.around(fieldValue.text, logicalLineStarts, windowAnchor, wordWrap))
     }
@@ -292,7 +295,7 @@ fun CodeEditorOverlay(
     }
     fun moveWindow(offset: Int, screenY: Float) {
         windowAnchor = offset
-        pendingScroll = offset to screenY
+        pendingScroll = ScrollAnchor(offset, screenY)
         currentWindow = EditorWindow.around(fieldValue.text, logicalLineStarts, offset, wordWrap)
     }
     val firstWindowLine = logicalLineStarts.logicalLineAt(window.start)
@@ -723,7 +726,7 @@ fun CodeEditorOverlay(
 
     LaunchedEffect(fieldValue.selection.start, fieldValue.text) {
         val cursor = fieldValue.selection.start
-        if (previewOrigin == null && cursor !in window.start..window.end && pendingScroll?.first != cursor) {
+        if (previewOrigin == null && cursor !in window.start..window.end && pendingScroll?.offset != cursor) {
             moveWindow(cursor, topMarginPx)
         }
     }
@@ -756,7 +759,7 @@ fun CodeEditorOverlay(
                 val line = layout.getLineForVerticalPosition(top)
                 val anchor = window.transformedToOriginal(layout.getLineStart(line))
                 windowAnchor = focus
-                pendingScroll = anchor to (layout.getLineTop(line) - top)
+                pendingScroll = ScrollAnchor(anchor, layout.getLineTop(line) - top, scroll)
                 currentWindow = next
             }
         }
@@ -868,9 +871,9 @@ fun CodeEditorOverlay(
                             if (restore != null && currentWindow == window) {
                                 val result = textLayoutResult
                                 if (result != null && result.layoutInput.text.length == window.end - window.start) {
-                                    val line = result.getLineForOffset(window.originalToTransformed(restore.first))
-                                    val target = result.getLineTop(line) + topPaddingPx - restore.second
-                                    verticalScroll.dispatchRawDelta(target - verticalScroll.value)
+                                    val line = result.getLineForOffset(window.originalToTransformed(restore.offset))
+                                    val target = result.getLineTop(line) + topPaddingPx - restore.screenY
+                                    verticalScroll.dispatchRawDelta(target - (restore.scrollAtCapture ?: verticalScroll.value))
                                     pendingScroll = null
                                 }
                             }
@@ -1026,6 +1029,9 @@ fun CodeEditorOverlay(
                                 bottom = scrollPastEndDp,
                             ),
                     ) {
+                        val drawBand by remember(verticalScroll, viewportHeightPx) {
+                            derivedStateOf { (verticalScroll.value / (viewportHeightPx / 2)).toInt() }
+                        }
                         val selectionColors = remember(fieldValue.selection.collapsed) {
                             TextSelectionColors(
                                 handleColor = if (fieldValue.selection.collapsed) {
@@ -1054,7 +1060,15 @@ fun CodeEditorOverlay(
                                         },
                                     )
                                     .drawWithContent {
-                                        drawContent()
+                                        if (windowed) {
+                                            val bandTop = drawBand * (viewportHeightPx / 2) - topPaddingPx
+                                            clipRect(
+                                                top = bandTop - 80f,
+                                                bottom = bandTop + viewportHeightPx * 1.5f + 80f,
+                                            ) { this@drawWithContent.drawContent() }
+                                        } else {
+                                            drawContent()
+                                        }
                                         if (caretVisible && editorFocused && fieldValue.selection.collapsed &&
                                             fieldValue.selection.start in window.start..window.end
                                         ) {
