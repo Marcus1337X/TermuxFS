@@ -180,12 +180,16 @@ def media_pixels():
             for x in range(width // 5, width * 4 // 5, 8)]
 
 
-def measure_scroll():
+def measure_scroll(prefix=""):
     click("媒体浏览与查看.html")
     sleep(3)
     find("媒体浏览与查看.html")
-    snapshot("start")
-    for name, count, start, end in (("forward", 18, 1810, 420), ("reverse", 10, 420, 1810)):
+    snapshot(prefix + "start")
+    steps = [("forward", 18, 1810, 420), ("long-line", 24, 1810, 420)]
+    if not prefix:
+        steps.append(("reverse", 10, 420, 1810))
+    for phase, count, start, end in steps:
+        name = prefix + phase
         shell("dumpsys", "gfxinfo", package, "reset")
         shell(f"for i in $(seq 1 {count}); do input swipe 540 {start} 540 {end} 190; sleep 0.3; done")
         sleep(1)
@@ -193,6 +197,8 @@ def measure_scroll():
         (out / (name + ".txt")).write_text(stats)
         print(name, stats.split("HISTOGRAM:")[0][-850:], flush=True)
         snapshot(name)
+        if prefix or phase == "forward":
+            continue
         shell("input", "tap", "534", "900")
         sleep(1)
         snapshot(name + "-caret")
@@ -297,7 +303,8 @@ def preview():
 
 try:
     adb("install", "termux.apk")
-    adb("install", "TermuxFS.apk")
+    baseline = Path("baseline/TermuxFS.apk")
+    adb("install", str(baseline) if baseline.exists() else "TermuxFS.apk")
     termux("mkdir", "-p", "files/home/storage", "files/home/work")
     test_media = getenv("TEST_MEDIA") == "true"
     test_scroll = getenv("TEST_SCROLL") == "true"
@@ -326,6 +333,11 @@ try:
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
     if test_scroll:
+        if baseline.exists():
+            measure_scroll("baseline-")
+            adb("install", "-r", "TermuxFS.apk")
+            shell("am", "start", "-W", "-n", package + "/com.termux.x.MainActivity")
+            find("/home")
         measure_scroll()
         raise SystemExit(0)
     if test_media:

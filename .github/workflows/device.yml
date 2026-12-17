@@ -21,6 +21,9 @@ on:
         description: Measure long-document scrolling
         type: boolean
         default: false
+      baseline:
+        description: Optional older build for same-device scroll comparison
+        required: false
       api:
         description: Android API level
         type: choice
@@ -45,6 +48,13 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.build }}
           name: TermuxFS
+      - uses: actions/download-artifact@v7
+        if: inputs.scroll && inputs.baseline != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.baseline }}
+          name: TermuxFS
+          path: baseline
       - name: Prepare emulator
         run: |
           sudo chmod 666 /dev/kvm
