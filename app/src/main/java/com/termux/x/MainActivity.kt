@@ -1,5 +1,6 @@
 package com.termux.x
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,6 +35,7 @@ import com.termux.x.ui.editor.EditorLiveSettingsSheet
 import com.termux.x.ui.model.*
 import com.termux.x.ui.theme.*
 import kotlinx.coroutines.*
+import java.io.File
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -226,7 +228,28 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         var text = ""
         runIo({ onDocumentChange(Document(file, text)) }) { text = storage.read(file) }
     }
+    var stagedApk by rememberSaveable { mutableStateOf<String?>(null) }
+    val installer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        stagedApk?.let { File(context.cacheDir, "install/$it").delete() }
+        stagedApk = null
+    }
     fun open(file: List<String>, gallery: List<MediaEntry>) {
+        if (file.last().endsWith(".apk", ignoreCase = true)) {
+            lateinit var apk: File
+            runIo({
+                stagedApk = apk.name
+                try {
+                    installer.launch(ApkProvider.installIntent(context, apk))
+                } catch (e: ActivityNotFoundException) {
+                    apk.delete()
+                    stagedApk = null
+                    message("未找到安装程序")
+                }
+            }) {
+                apk = ApkProvider.prepare(context, storage, file)
+            }
+            return
+        }
         if (gallery.isEmpty()) {
             openText(file)
             return
