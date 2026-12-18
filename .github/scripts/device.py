@@ -362,6 +362,23 @@ try:
     find("/home")
     assert "editor-storage" in termux("ls", "files/home")
     assert "project-storage" in termux("ls", "files/home")
+    if getenv("TEST_APK") == "true":
+        project = "files/home/project-storage/Example"
+        termux("mkdir", "-p", project + "/build")
+        path = project + "/build/demo.APK"
+        apk = Path("TermuxFS.apk").read_bytes()
+        run(["adb", "shell", f"run-as com.termux sh -c 'cat > {path}'"], input=apk, check=True)
+        shell("appops", "set", package, "REQUEST_INSTALL_PACKAGES", "allow")
+        click("项目")
+        click("example")
+        click("build")
+        click("demo.apk")
+        find("update", "install")
+        snapshot("installer")
+        click("cancel")
+        find("demo.apk")
+        assert adb("exec-out", "run-as", "com.termux", "cat", path) == apk
+        raise SystemExit(0)
     if test_scroll or test_colors:
         measure = measure_colors if test_colors else measure_scroll
         if baseline.exists():

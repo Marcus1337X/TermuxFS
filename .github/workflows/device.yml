@@ -5,6 +5,10 @@ on:
       build:
         description: Android workflow run ID
         required: true
+      apk:
+        description: Check installation from project storage
+        type: boolean
+        default: false
       preview:
         description: Test Markdown preview only
         type: boolean
@@ -41,6 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      TEST_APK: ${{ inputs.apk }}
       TEST_COLORS: ${{ inputs.colors }}
       TEST_SCROLL: ${{ inputs.scroll }}
       TEST_MEDIA: ${{ inputs.media }}
