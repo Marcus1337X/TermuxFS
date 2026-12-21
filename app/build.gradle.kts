@@ -24,6 +24,7 @@ android {
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
     }
     buildFeatures { compose = true }
+    packaging { jniLibs.useLegacyPackaging = true }
     val key = System.getenv("APK_KEY")
     if (key != null) {
         signingConfigs.create("distribution") {
@@ -45,6 +46,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("org.commonmark:commonmark-ext-github:0.33.0")
     implementation("com.caverock:androidsvg-aar:1.4")
+    implementation("io.legere:pdfiumandroid:1.0.35")
     implementation("org.jsoup:jsoup:1.21.2")
     implementation("org.tukaani:xz:1.10")
     testImplementation("junit:junit:4.13.2")

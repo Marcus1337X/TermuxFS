@@ -218,6 +218,10 @@ internal fun NotesToolScreen(
         storeState.groups.associate { it.id to it.displayName }
     }
 
+    val showGroups = storeState.selectedGroupId == NoteGroup.DEFAULT_ID ||
+        (searchQuery.isNotBlank() && searchScope == EditSearchScope.Global)
+    fun groupLabel(note: NoteItem) = if (showGroups) groupNameMap[note.groupId] ?: "未分组" else null
+
     val selectedNotes = remember(displayedNotes, selectedNoteIds) {
         if (selectedNoteIds.isEmpty()) emptyList() else displayedNotes.filter { it.id in selectedNoteIds }
     }
@@ -395,12 +399,6 @@ internal fun NotesToolScreen(
                 LazyGroupedCardList(displayedNotes, listState, key = { it.id }) { note ->
                     val isSelected = note.id in selectedNoteIds
                     val trimmedQuery = searchQuery.trim()
-                    val isGlobalSearching = trimmedQuery.isNotEmpty() && searchScope == EditSearchScope.Global
-                    val groupBadge = if (isGlobalSearching) {
-                        groupNameMap[note.groupId]
-                    } else {
-                        null
-                    }
                     val highlightedName = remember(note.name, trimmedQuery) {
                         buildSearchHighlightedName(note.name, trimmedQuery)
                     }
@@ -481,27 +479,8 @@ internal fun NotesToolScreen(
                                         )
                                     }
                                 }
-                                if (groupBadge != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(AppColors.Primary.copy(alpha = 0.15f))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = groupBadge,
-                                            style = TextStyle(
-                                                color = AppColors.Primary,
-                                                fontFamily = AppColors.UiFontFamily,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                            ),
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
                             }
+                            groupLabel(note)?.let { NoteGroupLabel(it) }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -599,7 +578,7 @@ internal fun NotesToolScreen(
                                     ) {
                                         val media = note.mediaEntry()
                                         if (media != null) {
-                                            MediaTile(media, buildSearchHighlightedName(note.name, searchQuery), note.sizeText) {
+                                            MediaTile(media, buildSearchHighlightedName(note.name, searchQuery), note.sizeText, groupLabel(note)) {
                                                 if (isSelectionMode) NoteSelectionCircle(isSelected)
                                                 else PropertiesButton(note.name) { search.onResultTap { onProperties(note) } }
                                             }
@@ -638,6 +617,7 @@ internal fun NotesToolScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            groupLabel(note)?.let { NoteGroupLabel(it) }
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1670,4 +1650,17 @@ internal fun CloseCrossIcon(
             cap = StrokeCap.Round,
         )
     }
+}
+
+@Composable
+internal fun NoteGroupLabel(label: String) {
+    Text(
+        text = label,
+        lineHeight = 16.sp,
+        color = AppColors.Primary,
+        fontFamily = AppColors.UiFontFamily,
+        fontSize = 12.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

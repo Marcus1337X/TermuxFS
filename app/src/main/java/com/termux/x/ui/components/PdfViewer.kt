@@ -1,7 +1,6 @@
 package com.termux.x.ui.components
 
 import android.graphics.Bitmap
-import android.graphics.pdf.PdfRenderer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -34,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.termux.x.Storage
+import io.legere.pdfiumandroid.PdfDocument
+import io.legere.pdfiumandroid.PdfiumCore
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,8 +42,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-private class PdfPages(private val renderer: PdfRenderer) {
-    val count = renderer.pageCount
+private class PdfPages(private val renderer: PdfDocument) {
+    val count = renderer.getPageCount()
     private val lock = Mutex()
     private var closed = false
 
@@ -55,12 +56,11 @@ private class PdfPages(private val renderer: PdfRenderer) {
         lock.withLock {
             if (closed) throw CancellationException()
             renderer.openPage(index).use { page ->
-                val ratio = page.height.toDouble() / page.width
+                val ratio = page.getPageHeightPoint().toDouble() / page.getPageWidthPoint()
                 val w = minOf(width * 2.0, sqrt(2_000_000.0 / ratio), 4096.0, 4096.0 / ratio)
                 val bitmap = Bitmap.createBitmap(w.roundToInt().coerceAtLeast(1),
                     (w * ratio).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                bitmap.eraseColor(android.graphics.Color.WHITE)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                page.renderPageBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, renderAnnot = true)
                 bitmap
             }
         }
@@ -84,7 +84,7 @@ internal fun PdfViewer(
             withContext(Dispatchers.IO) {
                 val descriptor = storage.mediaDescriptor(path)
                 val renderer = try {
-                    PdfRenderer(descriptor)
+                    PdfiumCore().newDocument(descriptor)
                 } catch (e: Exception) {
                     descriptor.close()
                     throw e

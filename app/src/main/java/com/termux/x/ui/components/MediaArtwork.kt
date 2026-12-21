@@ -89,12 +89,13 @@ internal fun RowScope.EntryIcon(name: String, media: MediaEntry?, type: FileEntr
 }
 
 @Composable
-internal fun MediaTile(entry: MediaEntry, name: AnnotatedString, detail: String, trailing: @Composable () -> Unit) {
+internal fun MediaTile(entry: MediaEntry, name: AnnotatedString, detail: String, group: String? = null, trailing: @Composable () -> Unit) {
     MediaArtwork(entry, Modifier.fillMaxWidth().aspectRatio(1f), grid = true)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (group != null) NoteGroupLabel(group)
             Text(detail, fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

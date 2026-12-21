@@ -887,11 +887,6 @@ fun FilePathBar(
     modifier: Modifier = Modifier,
 ) {
     val navigation = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
-    val badgeTint = when (section) {
-        FileToolSection.Directory -> AppColors.Primary
-        FileToolSection.Project -> AppColors.Tertiary
-        FileToolSection.SystemStorage -> AppColors.Primary
-    }
 
     Row(
         modifier = modifier
@@ -904,9 +899,8 @@ fun FilePathBar(
     ) {
         WorkspaceIconSlot {
             when (section) {
-                FileToolSection.Directory -> HomeHouseIcon(badgeTint, Modifier.size(26.dp))
-                FileToolSection.Project -> ProjectFolderIcon(badgeTint, Modifier.size(26.dp))
-                FileToolSection.SystemStorage -> SystemStorageIcon(badgeTint, Modifier.size(26.dp))
+                FileToolSection.Directory, FileToolSection.Project -> HomeHouseIcon(AppColors.Primary, Modifier.size(26.dp))
+                FileToolSection.SystemStorage -> SystemStorageIcon(AppColors.Primary, Modifier.size(26.dp))
             }
         }
 
