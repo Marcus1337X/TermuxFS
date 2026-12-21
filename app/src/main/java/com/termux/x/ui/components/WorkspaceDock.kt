@@ -250,20 +250,21 @@ private fun CreateAction(onClick: () -> Unit, modifier: Modifier, enabled: Boole
 @Composable
 private fun CreateMenu(modifier: Modifier, onAdd: () -> Unit, onCreate: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
+    BoxWithConstraints(modifier) {
         CreateAction({ expanded = true }, Modifier.fillMaxSize())
         if (expanded) {
+            val menuWidth = (maxWidth - 8.dp).coerceIn(97.dp, 156.dp)
             val height = 48.dp
             val shape = RoundedCornerShape(14.dp)
             val offset = with(LocalDensity.current) { -(height + 8.dp).roundToPx() }
             Popup(
-                alignment = Alignment.TopEnd,
+                alignment = Alignment.TopCenter,
                 offset = IntOffset(0, offset),
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true),
             ) {
                 Row(
-                    Modifier.width(156.dp).height(height)
+                    Modifier.width(menuWidth).height(height)
                         .tactileSurface(shape, Palette.SurfaceContainerHigh, elevation = 3.dp)
                         .border(1.dp, Palette.DockOutline, shape),
                 ) {

@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths-ignore: ["README.md", ".github/scripts/**", ".github/workflows/device.yml"]
   workflow_dispatch:
+    inputs:
+      build_only:
+        description: Build signed APK without tests or lint
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -18,7 +23,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 8.11.1
-      - run: gradle testReleaseUnitTest lintRelease --console=plain
+      - if: ${{ !inputs.build_only }}
+        run: gradle testReleaseUnitTest lintRelease --console=plain
       - name: Build signed APK
         env:
           SIGNING_DATA: ${{ secrets.SIGNING_DATA }}
@@ -26,7 +32,7 @@ jobs:
           APK_KEY: ${{ runner.temp }}/key.p12
         run: |
           echo "$SIGNING_DATA" | base64 -d > "$APK_KEY"
-          gradle assembleRelease --console=plain
+          gradle assembleRelease --console=plain ${{ inputs.build_only && '-x lintVitalRelease' || '' }}
           cp app/build/outputs/apk/release/app-release.apk TermuxFS.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose TermuxFS.apk
       - uses: actions/upload-artifact@v6
