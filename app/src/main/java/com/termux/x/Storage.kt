@@ -8,8 +8,10 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.system.Os
 import android.system.OsConstants
+import android.system.StructStat
 import com.termux.x.ui.model.FileEntryType
 import com.termux.x.ui.model.FileNode
+import com.termux.x.ui.model.FileRules
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -257,6 +259,27 @@ class Storage(context: Context, private val home: Uri?) {
     fun transfer(path: List<String>, dest: List<String>, move: Boolean) =
         copyOrMove(path, dest + path.last(), move)
 
+    fun add(sources: Set<List<String>>, destination: List<String>, move: Boolean) {
+        require(sources.isNotEmpty()) { "请选择文件或目录" }
+        val existing = list(destination).map { it.name }
+        FileRules.additionError(sources, destination, existing, move)?.let { error(it) }
+        val nodes = sources.groupBy { it.dropLast(1) }.flatMap { (parent, paths) ->
+            val available = visibleEntries(parent, list(parent)).associateBy { it.name }
+            paths.map { path ->
+                val node = available[path.last()] ?: error("${path.last()} 不存在")
+                check(destination != projectsRoot || node.isDirectory) { "项目仅可添加目录" }
+                check(destination != notesRoot || !node.isDirectory) { "编辑仅可添加文件" }
+                CopySource(path, destination + node.name, node.isDirectory)
+            }
+        }
+        copyBatch(nodes, move)
+    }
+
+    class OriginalRemovalException(path: List<String>, cause: Exception) :
+        IOException("已复制，未能删除原件：${path.last()}", cause)
+
+    private data class CopySource(val path: List<String>, val target: List<String>, val folder: Boolean)
+
     private fun copyOrMove(path: List<String>, target: List<String>, move: Boolean) {
         val source = entry(path)
         val nested = target.size >= path.size && path.indices.all { path[it].equals(target[it], ignoreCase = path.shared) }
@@ -265,26 +288,33 @@ class Storage(context: Context, private val home: Uri?) {
             Files.move(local(path).toPath(), local(target).toPath())
             return
         }
-        val originals = mutableListOf<List<String>>()
+        copyBatch(listOf(CopySource(path, target, source.isDirectory)), move)
+    }
+
+    private fun copyBatch(sources: List<CopySource>, move: Boolean) {
+        val originals = mutableListOf<Pair<List<String>, StructStat?>>()
         val created = mutableListOf<List<String>>()
         fun copy(from: List<String>, to: List<String>, folder: Boolean) {
             create(to, folder)
             created.add(to)
             if (folder) {
                 list(from).forEach { copy(from + it.name, to + it.name, it.isDirectory) }
+                if (move) originals.add(from to null)
             } else {
                 access(from) { input ->
-                    check(OsConstants.S_ISREG(Os.fstat(input.fileDescriptor).st_mode)) { "无法复制特殊文件" }
+                    val stat = Os.fstat(input.fileDescriptor)
+                    check(OsConstants.S_ISREG(stat.st_mode)) { "无法复制特殊文件" }
                     access(to, write = true) { output ->
-                        FileInputStream(input.fileDescriptor).copyTo(FileOutputStream(output.fileDescriptor))
+                        val bytes = FileInputStream(input.fileDescriptor).copyTo(FileOutputStream(output.fileDescriptor))
+                        check(bytes == stat.st_size) { "复制时文件发生变化" }
                         output.fileDescriptor.sync()
                     }
+                    if (move) originals.add(from to stat)
                 }
             }
-            if (move) originals.add(from)
         }
         try {
-            copy(path, target, source.isDirectory)
+            sources.forEach { copy(it.path, it.target, it.folder) }
         } catch (failure: Exception) {
             for (item in created.asReversed()) {
                 try {
@@ -295,6 +325,19 @@ class Storage(context: Context, private val home: Uri?) {
             }
             throw failure
         }
-        originals.forEach(::remove)
+        for ((path, original) in originals) {
+            try {
+                if (original == null) {
+                    check(list(path).isEmpty()) { "目录内容已改变" }
+                } else {
+                    val current = access(path) { Os.fstat(it.fileDescriptor) }
+                    check(current.st_dev == original.st_dev && current.st_ino == original.st_ino &&
+                        current.st_size == original.st_size && current.st_mtime == original.st_mtime) { "文件已改变" }
+                }
+                remove(path)
+            } catch (e: Exception) {
+                throw OriginalRemovalException(path, e)
+            }
+        }
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -117,13 +118,14 @@ internal fun FileToolScreen(
     onSelectSubTool: (ToolsSubTool) -> Unit,
     onOpenFile: (List<String>, List<MediaEntry>) -> Unit,
     onRequestCreateEntry: (isProjectRootOnly: Boolean) -> Unit,
+    onAdd: () -> Unit,
     onFileOperation: (operation: FileOperation, parentHomeSegments: List<String>, selectedNodes: List<FileNode>) -> Unit,
     statusBarTopPadding: Dp,
     listModifier: Modifier,
     onOpenTerminal: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var viewMode by remember { mutableStateOf(FileViewMode.List) }
+    var viewMode by rememberViewMode(section.name)
     val search = rememberWorkspaceSearch(section)
     val searchQuery = search.query
     var searchExcludeMode by remember { mutableStateOf(FileSearchExcludeMode.None) }
@@ -157,6 +159,9 @@ internal fun FileToolScreen(
     val displayedEntries = remember(isSearching, searchHits, currentEntries) {
         if (isSearching) searchHits.map { it.node } else currentEntries
     }
+    val listState = rememberListingPosition(
+        section.name, sectionPath.joinToString("/"), viewMode, isSearching, displayedEntries,
+    ) { it.id }
     val searchHitById = remember(searchHits) {
         searchHits.associateBy { it.node.id }
     }
@@ -376,6 +381,7 @@ internal fun FileToolScreen(
                 }
             } else if (viewMode == FileViewMode.List) {
                 FileListContent(
+                    listState = listState,
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
@@ -398,6 +404,7 @@ internal fun FileToolScreen(
                 )
             } else {
                 FileGridContent(
+                    listState = listState,
                     entries = displayedEntries,
                     isSelectionMode = isSelectionMode,
                     selectedIds = selectedIds,
@@ -429,6 +436,7 @@ internal fun FileToolScreen(
                     if (next == activeTab) navigateToRoot() else onSelectSubTool(next)
                 },
                 onCreate = { onRequestCreateEntry(isProjectRoot) },
+                onAdd = onAdd,
                 onUp = if (sectionPath.isEmpty()) null else ::navigateUp,
                 left = if (isProjectRoot) null else { button ->
                     if (sectionPath.isNotEmpty()) {
@@ -932,6 +940,7 @@ fun FilePathBar(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileListContent(
+    listState: LazyListState,
     entries: List<FileNode>,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
@@ -943,7 +952,7 @@ private fun FileListContent(
     onItemLongClick: (FileNode) -> Unit,
 ) {
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-        LazyGroupedCardList(entries, key = { it.id }) { node ->
+        LazyGroupedCardList(entries, listState, key = { it.id }) { node ->
             val isSelected = node.id in selectedIds
 
             Row(
@@ -964,7 +973,7 @@ private fun FileListContent(
                     .padding(start = WorkspaceLeadingPadding, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EntryIcon(mediaFor(node), node.type)
+                EntryIcon(node.name, mediaFor(node), node.type)
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -1049,6 +1058,7 @@ private fun FileListContent(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileGridContent(
+    listState: LazyListState,
     entries: List<FileNode>,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
@@ -1064,6 +1074,7 @@ private fun FileGridContent(
 
     CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(start = WorkspaceMargin, end = WorkspaceMargin, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1109,7 +1120,7 @@ private fun FileGridContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    EntryArtwork(node.type)
+                                    EntryArtwork(node.type, name = node.name)
                                     if (isSelectionMode) {
                                         SelectionCircleIndicator(
                                             isSelected = isSelected,

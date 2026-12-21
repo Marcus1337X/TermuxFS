@@ -125,6 +125,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.termux.x.ui.components.PressHighlight
 import com.termux.x.ui.components.AdaptiveBottomSheet
@@ -148,13 +149,15 @@ import java.io.ByteArrayInputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+internal data class EditorPosition(val offset: Int, val screenY: Float, val horizontal: Int, val cursor: Int)
+
 private data class ScrollAnchor(val offset: Int, val screenY: Float, val scrollAtCapture: Int? = null)
 
 private data class PreviewOrigin(val selection: TextRange, val x: Int, val y: Int)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CodeEditorOverlay(
+internal fun CodeEditorOverlay(
     documentId: String,
     storage: com.termux.x.Storage,
     documentPath: List<String>,
@@ -165,12 +168,15 @@ fun CodeEditorOverlay(
     onLockImeHidden: () -> Unit,
     onSave: suspend (String) -> Unit,
     onClose: () -> Unit,
+    initialPosition: EditorPosition?,
+    onPause: (EditorPosition) -> Unit,
 ) = MaterialTheme(colorScheme = EditorColors.Scheme) {
     val language = remember(fileName) { CodeLanguageDetector.detect(fileName) }
     val previewKind = remember(fileName) { CodeLanguageDetector.previewKind(fileName) }
 
     var fieldValue by remember(documentId) {
-        mutableStateOf(TextFieldValue(text = initialContent, selection = TextRange(0)))
+        val cursor = (initialPosition?.cursor ?: 0).coerceIn(0, initialContent.length)
+        mutableStateOf(TextFieldValue(text = initialContent, selection = TextRange(cursor)))
     }
     var foldedBlocks by remember(documentId) {
         mutableStateOf<Map<Int, List<String>>>(emptyMap())
@@ -198,7 +204,7 @@ fun CodeEditorOverlay(
     var localToastVersion by remember(documentId) { mutableIntStateOf(0) }
 
     val verticalScroll = rememberScrollState()
-    val horizontalScroll = rememberScrollState()
+    val horizontalScroll = rememberScrollState(initial = initialPosition?.horizontal ?: 0)
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -281,8 +287,10 @@ fun CodeEditorOverlay(
         }
     }
 
-    var windowAnchor by remember(documentId) { mutableIntStateOf(0) }
-    var pendingScroll by remember(documentId) { mutableStateOf<ScrollAnchor?>(null) }
+    var windowAnchor by remember(documentId) { mutableIntStateOf(initialPosition?.offset ?: 0) }
+    var pendingScroll by remember(documentId) {
+        mutableStateOf(initialPosition?.let { ScrollAnchor(it.offset.coerceIn(0, initialContent.length), it.screenY) })
+    }
     var currentWindow by remember(logicalLineStarts, wordWrap) {
         mutableStateOf(EditorWindow.around(fieldValue.text, logicalLineStarts, windowAnchor, wordWrap))
     }
@@ -724,7 +732,31 @@ fun CodeEditorOverlay(
             }
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        val layout = textLayoutResult ?: return@LifecycleEventEffect
+        val scroll = previewOrigin?.y ?: verticalScroll.value
+        val line = layout.getLineForVerticalPosition(scroll - topPaddingPx)
+        val offset = window.transformedToOriginal(layout.getLineStart(line))
+        fun expandedOffset(value: Int): Int {
+            val number = logicalLineStarts.logicalLineAt(value)
+            var result = value
+            for ((header, hidden) in foldedBlocks) {
+                if (header < number) result += hidden.sumOf { it.length + 1 } - EditorFoldEngine.FOLD_MARKER.length
+            }
+            return result
+        }
+        onPause(EditorPosition(
+            expandedOffset(offset), layout.getLineTop(line) + topPaddingPx - scroll,
+            previewOrigin?.x ?: horizontalScroll.value, expandedOffset(fieldValue.selection.start),
+        ))
+    }
+
+    var restoringPosition by remember(documentId) { mutableStateOf(initialPosition != null) }
     LaunchedEffect(fieldValue.selection.start, fieldValue.text) {
+        if (restoringPosition) {
+            restoringPosition = false
+            return@LaunchedEffect
+        }
         val cursor = fieldValue.selection.start
         if (previewOrigin == null && cursor !in window.start..window.end && pendingScroll?.offset != cursor) {
             moveWindow(cursor, topMarginPx)

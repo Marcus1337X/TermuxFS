@@ -2,6 +2,7 @@ package com.termux.x
 
 import com.termux.x.ui.components.WorkspaceSearch
 import com.termux.x.ui.components.compactPropertyPath
+import com.termux.x.ui.components.restoredRow
 import com.termux.x.ui.model.*
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -13,6 +14,14 @@ import org.junit.Test
 class WorkspaceTest {
     private val file = FileNode("a", "a.txt", FileEntryType.File)
     private val folder = FileNode("b", "b", FileEntryType.Folder)
+
+    @Test fun listRestorationTracksTheItemAfterReorderingAndClampsMissingRows() {
+        assertEquals(17, restoredRow(index = 4, item = 17, size = 30, columns = 1))
+        assertEquals(8, restoredRow(index = 4, item = 17, size = 30, columns = 2))
+        assertEquals(4, restoredRow(index = 4, item = -1, size = 18, columns = 2))
+        assertEquals(2, restoredRow(index = 12, item = -1, size = 5, columns = 2))
+        assertEquals(0, restoredRow(index = 12, item = -1, size = 0, columns = 1))
+    }
 
     @Test fun propertyPathsKeepWholeDirectoriesAsSpaceAllows() {
         val path = "/storage/emulated/0/Documents/TermuxFS/README.md"
@@ -51,15 +60,35 @@ class WorkspaceTest {
         }
     }
 
-    @Test fun ungroupedIsDefaultAndGlobalSearchIncludesCustomGroups() {
+    @Test fun packageAndArchiveArtworkRecognizesMixedCaseExtensions() {
+        for (name in listOf("release.APK", "bundle.apks", "demo.XAPK", "test.apkm", "app.aab", "app.ipa", "app.hap")) {
+            assertTrue(FileTypeFilter.isAppPackage(name))
+            assertFalse(FileTypeFilter.isArchiveFileName(name))
+        }
+        for (name in listOf("files.ZIP", "data.tar.gz", "test.7z", "assets.rar", "lib.jar")) {
+            assertTrue(FileTypeFilter.isArchiveFileName(name))
+            assertFalse(FileTypeFilter.isAppPackage(name))
+        }
+        assertFalse(FileTypeFilter.isAppPackage("app.apk.txt"))
+        assertFalse(FileTypeFilter.isArchiveFileName("zip"))
+    }
+
+    @Test fun allIncludesUngroupedAndCustomGroupsInCountsAndSearch() {
         val work = NoteGroup("work", "工作")
         val personal = NoteItem("a", "a.txt")
         val grouped = NoteItem("b", "b.md", work.id)
-        val state = NotesStoreState(groups = listOf(work), notes = listOf(personal, grouped))
-        assertEquals(listOf("未分组", "工作"), state.visibleGroups().map { it.name })
-        assertEquals("未分组", state.currentGroupName())
-        assertEquals(listOf(personal), state.filteredAndSortedNotes(""))
-        assertEquals(listOf(grouped), state.filteredAndSortedNotes("b.md", searchScope = EditSearchScope.Global))
+        val state = NotesStoreState(groups = listOf(work), notes = listOf(personal, grouped), sortOrder = EntrySortOrder.NameAsc)
+        assertEquals(listOf("全部", "工作"), state.visibleGroups().map { it.name })
+        assertEquals("全部", state.currentGroupName())
+        assertEquals(2, state.countForGroup(NoteGroup.All.id))
+        assertEquals(1, state.countForGroup(work.id))
+        assertEquals(listOf(personal, grouped), state.filteredAndSortedNotes(""))
+        assertEquals(listOf(grouped), state.filteredAndSortedNotes("b.md"))
+        assertEquals(listOf(grouped), state.filteredAndSortedNotes("正文", contentMatches = setOf(grouped.id)))
+        val scoped = state.copy(selectedGroupId = work.id)
+        assertEquals(listOf(grouped), scoped.notesInScope(EditSearchScope.InGroup))
+        assertEquals(listOf(personal), scoped.filteredAndSortedNotes("a.txt", EditSearchScope.Global))
+        assertEquals(listOf(grouped), scoped.filteredAndSortedNotes("", EditSearchScope.Global))
     }
 
     @Test fun searchWaitsForInputAndNeverRestoresACancelledQuery() = runBlocking {
@@ -168,7 +197,7 @@ class WorkspaceTest {
         assertEquals(listOf(a), state.filteredAndSortedNotes(""))
         assertTrue(state.filteredAndSortedNotes(".md").isEmpty())
         assertEquals(listOf(a), state.filteredAndSortedNotes(".txt"))
-        assertEquals(listOf(b), state.copy(selectedGroupId = "").filteredAndSortedNotes(""))
+        assertEquals(setOf(a, b), state.copy(selectedGroupId = NoteGroup.All.id).filteredAndSortedNotes("").toSet())
     }
 
     @Test fun terminalOnlyOpensOneProjectFromProjectsTab() {
@@ -195,6 +224,27 @@ class WorkspaceTest {
             assertEquals(order + projects, FileRules.pinnedLocations(home, true, systemRoot, true))
             assertTrue(FileRules.pinnedLocations(projects, false, systemRoot, false).isEmpty())
         }
+    }
+
+    @Test fun addStartsInOppositeStorageOrAtProjects() {
+        assertEquals(FileToolSection.SystemStorage, FileRules.addStart(FileToolSection.Directory))
+        assertEquals(FileToolSection.Directory, FileRules.addStart(FileToolSection.SystemStorage))
+        assertEquals(FileToolSection.Project, FileRules.addStart(FileToolSection.Project))
+    }
+
+    @Test fun addValidatesTheWholeSelectionBeforeCopying() {
+        val phone = FileRules.toHomeSegments(FileToolSection.SystemStorage, emptyList())
+        val source = phone + "Downloads"
+        val note = listOf("work", "readme.md")
+        val target = projectsRoot + "app"
+        assertNull(FileRules.additionError(setOf(source, note), target, emptyList(), false))
+        assertNull(FileRules.additionError(setOf(source, note), target, emptyList(), true))
+        assertNotNull(FileRules.additionError(setOf(source, source + "file"), target, emptyList(), false))
+        assertNotNull(FileRules.additionError(setOf(source), phone + listOf("downloads", "src"), emptyList(), false))
+        assertNotNull(FileRules.additionError(setOf(source + "readme.md", note), target, emptyList(), false))
+        assertNotNull(FileRules.additionError(setOf(note), phone, listOf("README.md"), false))
+        assertNotNull(FileRules.additionError(setOf(target), emptyList(), emptyList(), true))
+        assertNull(FileRules.additionError(setOf(target), emptyList(), emptyList(), false))
     }
 
     @Test fun transferProtectsProjectRootAndDescendants() {

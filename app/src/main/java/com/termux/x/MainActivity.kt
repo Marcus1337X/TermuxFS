@@ -31,11 +31,13 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.termux.x.ui.components.*
 import com.termux.x.ui.editor.CodeEditorOverlay
 import com.termux.x.ui.editor.EditorColors
+import com.termux.x.ui.editor.EditorPosition
 import com.termux.x.ui.editor.EditorLiveSettingsSheet
 import com.termux.x.ui.model.*
 import com.termux.x.ui.theme.*
 import kotlinx.coroutines.*
 import java.io.File
+import org.json.JSONArray
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -86,8 +88,8 @@ private fun Context.openTermux(directory: String) {
     startActivity(launcher)
 }
 
-private data class Document(val path: List<String>, val text: String)
-private enum class Panel { New, EditorSettings, Groups, Assign, Rename, Delete, Properties, Copy, Move, Archive, ArchiveTarget }
+private data class Document(val path: List<String>, val text: String, val position: EditorPosition? = null)
+private enum class Panel { Add, New, EditorSettings, Groups, Assign, Rename, Delete, Properties, Copy, Move, Archive, ArchiveTarget }
 
 @Composable
 private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit) {
@@ -133,15 +135,24 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
 
     val storage = remember(home) { Storage(context, home) }
     val thumbnails = remember(storage) { MediaThumbnails(storage) }
-    var tab by remember { mutableStateOf(ToolsSubTool.Files) }
-    var systemRoot by remember { mutableStateOf(false) }
+    var tab by remember {
+        mutableStateOf(ToolsSubTool.entries.firstOrNull { it.name == prefs.getString("active-tab", null) } ?: ToolsSubTool.Files)
+    }
+    var systemRoot by remember { mutableStateOf(prefs.getBoolean("system-root", false) && Environment.isExternalStorageManager()) }
     val editing = tab == ToolsSubTool.Notes
     val section = when {
         tab == ToolsSubTool.Projects -> FileToolSection.Project
         tab == ToolsSubTool.Files && systemRoot -> FileToolSection.SystemStorage
         else -> FileToolSection.Directory
     }
-    val paths = remember { mutableStateMapOf<FileToolSection, List<String>>() }
+    val paths = remember {
+        mutableStateMapOf<FileToolSection, List<String>>().apply {
+            FileToolSection.entries.forEach { key ->
+                this[key] = prefs.getString("path-$key", null)?.takeIf { it.isNotEmpty() }?.split('/') ?: emptyList()
+            }
+        }
+    }
+    val restoring = remember { paths.filterValues { it.isNotEmpty() }.keys.toMutableSet() }
     val relative = paths[section].orEmpty()
     val path = if (editing) notesRoot else FileRules.toHomeSegments(section, relative)
     var sort by remember(tab, section) {
@@ -151,8 +162,16 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         sort = value
         prefs.edit().putString("sort-$tab-$section", value.name).apply()
     }
-    var group by remember { mutableStateOf(NoteGroup.UNGROUPED_ID) }
-    var filter by remember(section) { mutableStateOf(FileTypeFilter.All) }
+    var group by remember { mutableStateOf(library.savedGroup()) }
+    var filter by remember(section) {
+        mutableStateOf(FileTypeFilter.entries.firstOrNull { it.name == prefs.getString("filter-$section", null) } ?: FileTypeFilter.All)
+    }
+    LaunchedEffect(tab, systemRoot, relative, group, filter) {
+        val edit = prefs.edit().putString("active-tab", tab.name).putBoolean("system-root", systemRoot)
+            .putString("active-group", group)
+        if (!editing) edit.putString("path-$section", relative.joinToString("/")).putString("filter-$section", filter.name)
+        edit.apply()
+    }
     var selected by remember(tab, path) { mutableStateOf(emptySet<String>()) }
     var entries by remember(path, editing) { mutableStateOf(emptyList<FileNode>()) }
     var loading by remember(path) { mutableStateOf(true) }
@@ -195,7 +214,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         else if (project != null) openProject(project)
     }
 
-    LaunchedEffect(storage, path, revision, editing) {
+    LaunchedEffect(storage, section, path, revision, editing) {
         if (home == null && section != FileToolSection.SystemStorage) return@LaunchedEffect
         loading = true
         failure = null
@@ -204,11 +223,17 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                 if (section != FileToolSection.SystemStorage && (path.isEmpty() || path == notesRoot || path == projectsRoot)) storage.initialize()
                 visibleEntries(path, storage.list(path))
             }
+            if (!editing) restoring.remove(section)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             entries = emptyList()
-            failure = e.message ?: "无法读取目录"
+            if (!editing && section in restoring && relative.isNotEmpty()) {
+                paths[section] = relative.dropLast(1)
+            } else {
+                restoring.remove(section)
+                failure = e.message ?: "无法读取目录"
+            }
         } finally {
             loading = false
         }
@@ -224,6 +249,51 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         }
     }
     var media by remember { mutableStateOf<MediaGallery?>(null) }
+    fun clearReader() {
+        prefs.edit().remove("reader-path").apply()
+    }
+    LaunchedEffect(storage) {
+        if (home == null) return@LaunchedEffect
+        val saved = prefs.getString("reader-path", null) ?: return@LaunchedEffect
+        val parts = JSONArray(saved)
+        val file = List(parts.length()) { parts.getString(it) }
+        busy = true
+        try {
+            if (prefs.getBoolean("reader-media", false)) {
+                val parent = file.dropLast(1)
+                val items = withContext(Dispatchers.IO) {
+                    val nodes = storage.list(parent)
+                    val gallery = if (editing && parent == notesRoot) {
+                        val notes = library.snapshot(visibleEntries(parent, nodes), group, sort)
+                        notes.filteredAndSortedNotes("").mapNotNull { it.mediaEntry() }
+                    } else {
+                        FileRules.sortNodes(nodes.filter(filter::matches), sort).mapNotNull { it.mediaEntry(parent) }
+                    }
+                    val candidates = if (gallery.any { it.path == file }) gallery else {
+                        nodes.filter { it.name == file.last() }.mapNotNull { it.mediaEntry(parent) }
+                    }
+                    candidates.filter { !it.path.last().endsWith(".ts", true) || storage.binaryInput(it.path).use(::isTransportStream) }
+                }
+                val index = items.indexOfFirst { it.path == file }
+                check(index >= 0)
+                media = MediaGallery(items, index, prefs.getInt("reader-time", 0))
+            } else {
+                val text = withContext(Dispatchers.IO) { storage.read(file) }
+                val position = EditorPosition(
+                    prefs.getInt("reader-top", 0), prefs.getFloat("reader-y", 0f),
+                    prefs.getInt("reader-x", 0), prefs.getInt("reader-cursor", 0),
+                )
+                onDocumentChange(Document(file, text, position))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            clearReader()
+            message("无法恢复上次打开的文件")
+        } finally {
+            busy = false
+        }
+    }
     fun openText(file: List<String>) {
         var text = ""
         runIo({ onDocumentChange(Document(file, text)) }) { text = storage.read(file) }
@@ -283,7 +353,14 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         val names = notes.map { it.name }.toSet()
         action(next, notesRoot, entries.filter { it.name in names })
     }
-    val dismiss = { panel = null }
+    var addTarget by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    fun startAdd() {
+        val destination = ArrayList(path)
+        if (!editing && FileRules.addStart(section) == FileToolSection.SystemStorage) {
+            system { addTarget = destination }
+        } else addTarget = destination
+    }
+    val dismiss = { panel = null; addTarget = null }
     fun saveArchive(destination: List<String>, name: String) {
         val extract = FileRules.shouldExtract(targets)
         dismiss()
@@ -320,7 +397,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             NotesToolScreen(
                 state, selected, { selected = it }, { tab = it }, ::order,
                 { notes, q -> storage.searchContent(notes, q) { message("$it 个文件无法搜索正文") } },
-                ::open, { panel = Panel.New }, { panel = Panel.Groups },
+                ::open, { panel = Panel.New }, ::startAdd, { panel = Panel.Groups },
                 { noteAction(Panel.Rename, listOf(it)) }, { noteAction(Panel.Assign, it) },
                 { noteAction(Panel.Copy, it) }, { noteAction(Panel.Delete, it) }, 0.dp,
                 listModifier = listModifier,
@@ -334,7 +411,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                 ::switchRoot, { paths[section] = it },
                 { paths[section] = if (section == FileToolSection.Directory) it else it.drop(1) },
                 ::order, { filter = it }, { selected = it }, { tab = it },
-                ::open, { panel = Panel.New },
+                ::open, { panel = Panel.New }, ::startAdd,
                 { op, parent, nodes -> action(Panel.valueOf(op.name), parent, nodes) }, 0.dp,
                 listModifier = listModifier,
                 onOpenTerminal = { project ->
@@ -349,7 +426,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         }
     }
 
-    when (panel) {
+    when (if (addTarget != null) Panel.Add else panel) {
         Panel.New -> if (editing) {
             CreateNoteSheet(names, {}, dismiss) { name ->
                 dismiss()
@@ -374,7 +451,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             { id, name -> library.nameGroup(name, id); revision++ },
             { id, _ ->
                 library.removeGroup(id)
-                if (group == id) group = NoteGroup.UNGROUPED_ID
+                if (group == id) group = NoteGroup.DEFAULT_ID
                 revision++
             }, {}, {}, dismiss
         )
@@ -394,7 +471,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             runIo {
                 for (item in targets) {
                     storage.delete(source + item.name)
-                    if (source == notesRoot) library.assign(listOf(item.name), NoteGroup.UNGROUPED_ID)
+                    if (source == notesRoot) library.assign(listOf(item.name), NoteGroup.DEFAULT_ID)
                 }
             }
         }
@@ -407,10 +484,12 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             onChooseDirectory = { archiveOutput = it; panel = Panel.ArchiveTarget },
             onDismiss = dismiss,
         )
-        Panel.Copy, Panel.Move, Panel.ArchiveTarget -> {
+        Panel.Add, Panel.Copy, Panel.Move, Panel.ArchiveTarget -> {
+            val destination = addTarget
             val move = panel == Panel.Move
             val archive = panel == Panel.ArchiveTarget
             val purpose = when {
+                destination != null -> DirectoryPickerPurpose.Add
                 move -> DirectoryPickerPurpose.Move
                 !archive -> DirectoryPickerPurpose.Copy
                 FileRules.shouldExtract(targets) -> DirectoryPickerPurpose.Extract
@@ -418,7 +497,21 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             }
             TargetDirectoryPickerSheet(
                 purpose, if (archive) archiveOutput else null, revision,
-                { withContext(Dispatchers.IO) { storage.list(it) } }, section, editing, systemRoot, ::system, source, targets,
+                { withContext(Dispatchers.IO) { storage.list(it) } }, section, editing, systemRoot, ::system, destination ?: source, targets,
+                onAdd = { paths, removeOriginals ->
+                    val dest = checkNotNull(destination)
+                    check(path == dest) { "目标目录已更改" }
+                    val warning = try {
+                        withContext(Dispatchers.IO) { storage.add(paths, dest, removeOriginals) }
+                        null
+                    } catch (e: Storage.OriginalRemovalException) {
+                        e.message
+                    }
+                    if (dest == notesRoot) library.assign(paths.map { it.last() }, group)
+                    revision++
+                    dismiss()
+                    message(warning ?: "已添加 ${paths.size} 项")
+                },
                 listHeightPx = listHeightPx,
                 onCreateFolderAt = { parent, name -> withContext(Dispatchers.IO) { storage.create(parent + name, true) } },
                 onConfirmTarget = { dest ->
@@ -430,7 +523,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                     runIo({ message(if (move) "已移动" else "已复制") }) {
                         for (item in targets) {
                             storage.transfer(source + item.name, dest, move)
-                            if (move && source == notesRoot) library.assign(listOf(item.name), NoteGroup.UNGROUPED_ID)
+                            if (move && source == notesRoot) library.assign(listOf(item.name), NoteGroup.DEFAULT_ID)
                         }
                     }
                 },
@@ -441,7 +534,11 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
     }
     if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
     media?.let { gallery ->
-        MediaViewer(storage, thumbnails, gallery, onClose = { media = null }, onEdit = { file ->
+        MediaViewer(storage, thumbnails, gallery, onPause = { path, time ->
+            prefs.edit().putString("reader-path", JSONArray(path).toString()).putBoolean("reader-media", true)
+                .putInt("reader-time", time).apply()
+        }, onClose = { clearReader(); media = null }, onEdit = { file ->
+            clearReader()
             media = null
             openText(file)
         })
@@ -450,7 +547,13 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         CodeEditorOverlay(file.path.joinToString("/"), storage, file.path, file.path.last(), file.text, settings,
             {}, {},
             { text -> withContext(Dispatchers.IO) { storage.write(file.path, text) } },
-            { onDocumentChange(null); revision++ })
+            { clearReader(); onDocumentChange(null); revision++ },
+            file.position,
+            { position ->
+                prefs.edit().putString("reader-path", JSONArray(file.path).toString()).putBoolean("reader-media", false)
+                    .putInt("reader-top", position.offset).putFloat("reader-y", position.screenY)
+                    .putInt("reader-x", position.horizontal).putInt("reader-cursor", position.cursor).apply()
+            })
     }
 }
 

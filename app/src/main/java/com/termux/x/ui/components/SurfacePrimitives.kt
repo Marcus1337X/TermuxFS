@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.draw.shadow
@@ -93,12 +94,14 @@ internal fun WorkspaceIconSlot(content: @Composable () -> Unit) {
 @Composable
 internal fun <T> LazyGroupedCardList(
     entries: List<T>,
+    state: LazyListState,
     key: (T) -> Any,
     bottomPadding: Dp = 14.dp,
     row: @Composable (T) -> Unit,
 ) {
     val hairline = with(LocalDensity.current) { 1.toDp() }
     LazyColumn(
+        state = state,
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(bottom = bottomPadding),
     ) {

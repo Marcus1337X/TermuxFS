@@ -101,6 +101,10 @@ enum class FileTypeFilter(val label: String) {
             "xz", "txz", "zst", "lz4", "cab", "iso",
         )
 
+        private val PACKAGE_EXTENSIONS = setOf("apk", "apks", "xapk", "apkm", "aab", "ipa", "hap")
+
+        internal fun isAppPackage(fileName: String): Boolean = extractExtension(fileName) in PACKAGE_EXTENSIONS
+
         internal fun mediaType(name: String): FileTypeFilter? = when (extractExtension(name)) {
             in IMAGE_EXTENSIONS -> Image
             in VIDEO_EXTENSIONS -> Video
@@ -108,7 +112,7 @@ enum class FileTypeFilter(val label: String) {
         }
 
         fun isArchiveFileName(fileName: String): Boolean =
-            extractExtension(fileName) in ARCHIVE_EXTENSIONS
+            extractExtension(fileName) in ARCHIVE_EXTENSIONS || fileName.endsWith(".jar", ignoreCase = true)
 
         private fun extractExtension(fileName: String): String {
             val dot = fileName.lastIndexOf('.')
@@ -137,6 +141,7 @@ enum class FileOperation {
 }
 
 enum class DirectoryPickerPurpose {
+    Add,
     Compress,
     Extract,
     Copy,
@@ -396,6 +401,32 @@ object FileRules {
     }
 
     private const val SYSTEM_STORAGE_SEGMENT = "\u0000"
+
+    fun addStart(section: FileToolSection): FileToolSection = when (section) {
+        FileToolSection.Directory -> FileToolSection.SystemStorage
+        FileToolSection.SystemStorage -> FileToolSection.Directory
+        FileToolSection.Project -> FileToolSection.Project
+    }
+
+    fun additionError(
+        sources: Set<List<String>>,
+        destination: List<String>,
+        existingNames: Collection<String>,
+        move: Boolean,
+    ): String? {
+        val shared = sectionOf(destination) == FileToolSection.SystemStorage
+        fun key(name: String) = if (shared) name.lowercase(Locale.ROOT) else name
+        val names = existingNames.mapTo(hashSetOf(), ::key)
+        for (source in sources) {
+            if (move && isProjectStorageRoot(source.dropLast(1))) return "项目根目录仅可复制"
+            if (source.size <= destination.size && source.indices.all { source[it].equals(destination[it], shared) }) {
+                return "不能添加到自身或子目录"
+            }
+            if ((1 until source.size).any { source.take(it) in sources }) return "已同时选择父目录与子项"
+            if (!names.add(key(source.last()))) return "存在同名项：${source.last()}"
+        }
+        return null
+    }
 
     fun pinnedLocations(
         section: FileToolSection,

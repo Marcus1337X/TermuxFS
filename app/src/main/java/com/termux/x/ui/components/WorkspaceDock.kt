@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,6 +16,13 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -239,6 +247,34 @@ private fun CreateAction(onClick: () -> Unit, modifier: Modifier, enabled: Boole
 }
 
 @Composable
+private fun CreateMenu(modifier: Modifier, onAdd: () -> Unit, onCreate: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        CreateAction({ expanded = true }, Modifier.fillMaxSize())
+        if (expanded) {
+            val offset = with(LocalDensity.current) { (-58).dp.roundToPx() }
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, offset),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Row(Modifier.width(196.dp).height(50.dp).tactileSurface(RoundedCornerShape(8.dp), elevation = 3.dp).dockSurface()) {
+                    val item = Modifier.weight(1f).fillMaxHeight()
+                    Box(item.clickable(role = Role.Button) { expanded = false; onAdd() }, contentAlignment = Alignment.Center) {
+                        Text("添加", color = Palette.OnSurface, fontSize = 15.sp)
+                    }
+                    DockDivider()
+                    Box(item.clickable(role = Role.Button) { expanded = false; onCreate() }, contentAlignment = Alignment.Center) {
+                        Text("新建", color = Palette.OnSurface, fontSize = 15.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun GroupAction(name: String, onClick: () -> Unit, modifier: Modifier) {
     DockAction(
         "分组",
@@ -254,6 +290,7 @@ internal fun WorkspaceDock(
     active: ToolsSubTool,
     onSelect: (ToolsSubTool) -> Unit,
     onCreate: () -> Unit,
+    onAdd: () -> Unit,
     onUp: (() -> Unit)? = null,
     left: (@Composable (Modifier) -> Unit)? = null,
 ) {
@@ -267,7 +304,7 @@ internal fun WorkspaceDock(
             UpAction(onUp, button)
             DockDivider()
         }
-        CreateAction(onCreate, button)
+        CreateMenu(button, onAdd, onCreate)
     }, lowerModifier = Modifier.selectableGroup()) {
         ToolsSubTool.entries.forEachIndexed { index, tool ->
             if (index > 0) DockDivider()

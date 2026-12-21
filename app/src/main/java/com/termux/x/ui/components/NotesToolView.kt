@@ -155,6 +155,7 @@ internal fun NotesToolScreen(
     onSearchContent: (List<NoteItem>, String) -> Flow<Set<String>>,
     onOpenNote: (List<String>, List<MediaEntry>) -> Unit,
     onRequestCreateNote: () -> Unit,
+    onAdd: () -> Unit,
     onRequestOpenGroups: () -> Unit,
     onRequestRenameNote: (NoteItem) -> Unit,
     onRequestMoveNotes: (List<NoteItem>) -> Unit,
@@ -169,14 +170,13 @@ internal fun NotesToolScreen(
     val search = rememberWorkspaceSearch(storeState.selectedGroupId)
     val searchQuery = search.query
     var searchScope by remember { mutableStateOf(EditSearchScope.InGroup) }
-    var viewMode by remember { mutableStateOf(FileViewMode.List) }
+    var viewMode by rememberViewMode("Notes")
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
     val searchNotes = remember(storeState.notes, storeState.selectedGroupId, searchScope) {
-        if (searchScope == EditSearchScope.Global) storeState.notes
-        else storeState.notes.filter { it.groupId == storeState.selectedGroupId }
+        storeState.notesInScope(searchScope)
     }
     var contentMatches by remember(searchQuery, searchNotes) { mutableStateOf(emptySet<String>()) }
     var searchPending by remember(searchQuery, searchNotes) { mutableStateOf(searchQuery.isNotBlank()) }
@@ -203,13 +203,17 @@ internal fun NotesToolScreen(
         storeState.filteredAndSortedNotes(searchQuery, searchScope, contentMatches)
     }
 
+    val listState = rememberListingPosition(
+        "Notes", storeState.selectedGroupId, viewMode, searchQuery.isNotBlank(), displayedNotes,
+    ) { it.id }
+
     fun openNote(note: NoteItem) {
         val gallery = if (note.mediaEntry() == null) emptyList() else displayedNotes.mapNotNull { it.mediaEntry() }
         onOpenNote(com.termux.x.notesRoot + note.name, gallery)
     }
 
     val groupNameMap = remember(storeState.groups) {
-        storeState.visibleGroups().associate { it.id to it.name }
+        storeState.groups.associate { it.id to it.displayName }
     }
 
     val selectedNotes = remember(displayedNotes, selectedNoteIds) {
@@ -384,7 +388,7 @@ internal fun NotesToolScreen(
                     )
                 }
             } else if (viewMode == FileViewMode.List) {
-                LazyGroupedCardList(displayedNotes, key = { it.id }) { note ->
+                LazyGroupedCardList(displayedNotes, listState, key = { it.id }) { note ->
                     val isSelected = note.id in selectedNoteIds
                     val trimmedQuery = searchQuery.trim()
                     val isGlobalSearching = trimmedQuery.isNotEmpty() && searchScope == EditSearchScope.Global
@@ -430,7 +434,7 @@ internal fun NotesToolScreen(
                             .padding(start = WorkspaceLeadingPadding, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        EntryIcon(note.mediaEntry())
+                        EntryIcon(note.name, note.mediaEntry())
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -546,6 +550,7 @@ internal fun NotesToolScreen(
                 val rows = remember(displayedNotes) { displayedNotes.chunked(2) }
                 val cellShape = remember { RoundedCornerShape(8.dp) }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(start = WorkspaceMargin, end = WorkspaceMargin, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -601,7 +606,7 @@ internal fun NotesToolScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
-                                            EntryArtwork()
+                                            EntryArtwork(name = note.name)
                                             if (isSelectionMode) {
                                                 NoteSelectionCircle(selected = isSelected)
                                             } else {
@@ -679,7 +684,7 @@ internal fun NotesToolScreen(
         }
 
         if (!isSelectionMode) {
-            WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote) { button ->
+            WorkspaceDock(ToolsSubTool.Notes, onSelectSubTool, onRequestCreateNote, onAdd) { button ->
                 GroupAction(storeState.currentGroupName(), onRequestOpenGroups, button)
             }
         } else {
@@ -1008,13 +1013,9 @@ fun NotesGroupManagerSheet(
                 buildAnnotatedString {
                     append("确定删除分组「")
                     withStyle(boldEmphasis) {
-                        append(targetDeleteGroup.name)
+                        append(targetDeleteGroup.displayName)
                     }
-                    append("」\u00A0？文件将移至「")
-                    withStyle(boldEmphasis) {
-                        append(NoteGroup.Ungrouped.name)
-                    }
-                    append("」。")
+                    append("」\u00A0？文件将保留。")
                 }
             }
             AdaptiveBottomSheet(
@@ -1219,7 +1220,7 @@ private fun SwipeableGroupCapsuleRow(
             Spacer(modifier = Modifier.width(12.dp))
 
             Text(
-                text = group.name,
+                text = group.displayName,
                 modifier = Modifier.weight(1f),
                 style = TextStyle(
                     color = if (isSelected) AppColors.Primary else AppColors.OnSurface,
@@ -1281,7 +1282,7 @@ private fun NoteGroupNameSheet(
                 val baseErr = FileRules.validateSingleEntryName(trimmed)
                 when {
                     baseErr != null -> baseErr
-                    trimmed == NoteGroup.Ungrouped.name || trimmed in existingNames -> "名称已存在"
+                    trimmed == NoteGroup.All.name || trimmed in existingNames -> "名称已存在"
                     else -> null
                 }
             }
@@ -1528,14 +1529,14 @@ fun MoveNotesGroupSheet(
                 .clip(UnifiedSheetTokens.CardShape)
                 .background(AppColors.SurfaceContainerHigh.copy(alpha = 0.72f))
                 .border(1.dp, AppColors.Primary.copy(alpha = 0.85f), UnifiedSheetTokens.CardShape)
-                .clickable { onSelectTargetGroup(NoteGroup.UNGROUPED_ID) }
+                .clickable { onSelectTargetGroup(NoteGroup.DEFAULT_ID) }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FileFolderIcon(AppColors.Primary, Modifier.size(22.dp))
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = NoteGroup.Ungrouped.name,
+                text = "取消分组",
                 modifier = Modifier.weight(1f),
                 style = TextStyle(
                     color = AppColors.OnSurface,
@@ -1574,7 +1575,7 @@ fun MoveNotesGroupSheet(
                         FileFolderIcon(AppColors.Primary, Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = group.name,
+                            text = group.displayName,
                             modifier = Modifier.weight(1f),
                             style = TextStyle(
                                 color = AppColors.OnSurface,

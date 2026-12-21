@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.caverock.androidsvg.SVG
 import com.termux.x.Storage
@@ -77,7 +79,7 @@ internal fun isTransportStream(input: InputStream): Boolean {
     return header[0] == 0x47.toByte() && header[188] == header[0] && header[376] == header[0]
 }
 
-internal data class MediaGallery(val entries: List<MediaEntry>, val initial: Int)
+internal data class MediaGallery(val entries: List<MediaEntry>, val initial: Int, val startMs: Int = 0)
 
 internal fun swipePage(dx: Float, dy: Float, threshold: Float): Int = when {
     abs(dx) < threshold || abs(dx) <= abs(dy) * 1.4f -> 0
@@ -86,7 +88,14 @@ internal fun swipePage(dx: Float, dy: Float, threshold: Float): Int = when {
 }
 
 private class GalleryState(val gallery: MediaGallery) {
-    var index by mutableIntStateOf(gallery.initial)
+    var position by mutableIntStateOf(gallery.startMs)
+    private var selected by mutableIntStateOf(gallery.initial)
+    var index: Int
+        get() = selected
+        set(value) {
+            if (value != selected) position = 0
+            selected = value
+        }
     val current get() = gallery.entries[index]
     var properties by mutableStateOf(false)
     fun move(delta: Int) {
@@ -99,9 +108,10 @@ private val viewerBackground = Color(0xFFF7F8FA)
 @Composable
 internal fun MediaViewer(
     storage: Storage, thumbnails: MediaThumbnails, gallery: MediaGallery,
-    onClose: () -> Unit, onEdit: (List<String>) -> Unit,
+    onPause: (List<String>, Int) -> Unit, onClose: () -> Unit, onEdit: (List<String>) -> Unit,
 ) {
     val state = remember(gallery) { GalleryState(gallery) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { onPause(state.current.path, state.position) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
         SideEffect {
@@ -364,7 +374,6 @@ private fun Video(storage: Storage, state: GalleryState) {
     var playing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var duration by remember { mutableIntStateOf(0) }
-    var position by remember { mutableIntStateOf(0) }
     var target by remember { mutableStateOf<Int?>(null) }
     var dimensions by remember { mutableStateOf(IntSize.Zero) }
     var surface by remember { mutableStateOf<Surface?>(null) }
@@ -381,11 +390,11 @@ private fun Video(storage: Storage, state: GalleryState) {
         }
     }
     fun seek(ms: Int) {
-        position = ms.coerceIn(0, duration)
-        player.seekTo(position.toLong(), MediaPlayer.SEEK_CLOSEST)
+        state.position = ms.coerceIn(0, duration)
+        player.seekTo(state.position.toLong(), MediaPlayer.SEEK_CLOSEST)
     }
     fun play() {
-        if (position >= duration && duration > 0) seek(0)
+        if (state.position >= duration && duration > 0) seek(0)
         player.start()
         playing = true
     }
@@ -394,10 +403,10 @@ private fun Video(storage: Storage, state: GalleryState) {
             duration = it.duration.coerceAtLeast(0)
             dimensions = IntSize(it.videoWidth, it.videoHeight)
             ready = true
-            it.seekTo(0)
+            seek(state.position)
         }
         player.setOnVideoSizeChangedListener { _, w, h -> dimensions = IntSize(w, h) }
-        player.setOnCompletionListener { playing = false; position = duration }
+        player.setOnCompletionListener { playing = false; state.position = duration }
         player.setOnErrorListener { _, _, _ -> failed(); true }
         onDispose {
             released = true
@@ -425,7 +434,7 @@ private fun Video(storage: Storage, state: GalleryState) {
     }
     LaunchedEffect(playing) {
         while (playing) {
-            position = player.currentPosition.coerceIn(0, duration)
+            state.position = player.currentPosition.coerceIn(0, duration)
             delay(250)
         }
     }
@@ -434,19 +443,19 @@ private fun Video(storage: Storage, state: GalleryState) {
     val enabled = ready && surface != null
     MediaFrame(state, detail, error,
         tools = {
-            Action("回退", Icons.Outlined.Replay10, enabled && duration > 0) { seek(position - 10000) }
+            Action("回退", Icons.Outlined.Replay10, enabled && duration > 0) { seek(state.position - 10000) }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Action(if (playing) "暂停" else "播放", if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, enabled, primary = true) {
                 if (playing) pause() else play()
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Action("前进", Icons.Outlined.Forward10, enabled && duration > 0) { seek(position + 10000) }
+            Action("前进", Icons.Outlined.Forward10, enabled && duration > 0) { seek(state.position + 10000) }
         },
         timeline = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(timeLabel(target ?: position), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(timeLabel(target ?: state.position), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Slider(
-                    value = (target ?: position).toFloat(), onValueChange = { target = it.roundToInt() },
+                    value = (target ?: state.position).toFloat(), onValueChange = { target = it.roundToInt() },
                     onValueChangeFinished = { target?.let { seek(it) }; target = null },
                     enabled = enabled && duration > 0, valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),

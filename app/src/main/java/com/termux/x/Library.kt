@@ -24,6 +24,9 @@ class Library(private val prefs: SharedPreferences) {
     private val names = JSONObject(prefs.getString("groups", "{}")!!)
     private val membership = JSONObject(prefs.getString("membership", "{}")!!)
 
+    fun savedGroup(): String =
+        prefs.getString("active-group", null)?.takeIf { names.has(it) } ?: NoteGroup.DEFAULT_ID
+
     fun snapshot(files: List<FileNode>, group: String, sort: EntrySortOrder) = NotesStoreState(
         groups = names.keys().asSequence().map { NoteGroup(it, names.getString(it)) }.toList(),
         notes = files.map {
@@ -49,7 +52,7 @@ class Library(private val prefs: SharedPreferences) {
 
     fun assign(files: List<String>, group: String) {
         files.forEach {
-            if (group == NoteGroup.UNGROUPED_ID) membership.remove(it)
+            if (group == NoteGroup.DEFAULT_ID) membership.remove(it)
             else membership.put(it, group)
         }
         commit()

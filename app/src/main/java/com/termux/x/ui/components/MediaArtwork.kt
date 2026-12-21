@@ -84,9 +84,9 @@ internal fun MediaArtwork(entry: MediaEntry, modifier: Modifier, grid: Boolean =
 }
 
 @Composable
-internal fun RowScope.EntryIcon(media: MediaEntry?, type: FileEntryType = FileEntryType.File) {
+internal fun RowScope.EntryIcon(name: String, media: MediaEntry?, type: FileEntryType = FileEntryType.File) {
     Box(Modifier.padding(end = 12.dp).size(EntryIconSize), contentAlignment = Alignment.Center) {
-        if (media == null) EntryArtwork(type)
+        if (media == null) EntryArtwork(type, name = name)
         else MediaArtwork(media, Modifier.fillMaxSize())
     }
 }

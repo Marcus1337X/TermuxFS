@@ -431,6 +431,8 @@ try:
     find("/project-storage")
     assert check_dock(None) == nav_position
     click("新建")
+    find("添加")
+    click("新建")
     find("创建")
     shell("input", "text", "Example")
     click("创建")
@@ -449,6 +451,8 @@ try:
     click("根目录")
     find("/project-storage")
     click("文件")
+    click("新建")
+    find("添加")
     click("新建")
     find("创建")
     snapshot("default-file")
@@ -496,6 +500,8 @@ try:
     find("新建")
     assert check_dock("分组") == nav_position
     snapshot("notes")
+    click("新建")
+    find("添加")
     click("新建")
     find("创建")
     shell("input", "text", "sample.txt")

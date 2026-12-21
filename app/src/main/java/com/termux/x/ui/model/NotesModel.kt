@@ -18,9 +18,12 @@ data class NoteGroup(
     val name: String,
     val deletable: Boolean = true,
 ) {
+    val displayName: String
+        get() = if (deletable && name == All.name) "全部（自定义）" else name
+
     companion object {
-        const val UNGROUPED_ID = ""
-        val Ungrouped = NoteGroup(id = UNGROUPED_ID, name = "未分组", deletable = false)
+        const val DEFAULT_ID = ""
+        val All = NoteGroup(id = DEFAULT_ID, name = "全部", deletable = false)
     }
 }
 
@@ -28,7 +31,7 @@ data class NoteGroup(
 data class NoteItem(
     val id: String,
     val name: String,
-    val groupId: String = NoteGroup.UNGROUPED_ID,
+    val groupId: String = NoteGroup.DEFAULT_ID,
     val sizeBytes: Long = 0L,
     val modifiedAtMs: Long = System.currentTimeMillis(),
 ) {
@@ -63,16 +66,21 @@ data class EditorPreferences(
 data class NotesStoreState(
     val groups: List<NoteGroup> = emptyList(),
     val notes: List<NoteItem> = emptyList(),
-    val selectedGroupId: String = NoteGroup.UNGROUPED_ID,
+    val selectedGroupId: String = NoteGroup.DEFAULT_ID,
     val sortOrder: EntrySortOrder = EntrySortOrder.NewestFirst,
     val editorPrefs: EditorPreferences = EditorPreferences(),
 ) {
-    fun visibleGroups(): List<NoteGroup> = listOf(NoteGroup.Ungrouped) + groups
+    fun visibleGroups(): List<NoteGroup> = listOf(NoteGroup.All) + groups
 
     fun currentGroupName(): String =
-        groups.firstOrNull { it.id == selectedGroupId }?.name ?: NoteGroup.Ungrouped.name
+        groups.firstOrNull { it.id == selectedGroupId }?.displayName ?: NoteGroup.All.name
 
-    fun countForGroup(groupId: String): Int = notes.count { it.groupId == groupId }
+    fun countForGroup(groupId: String): Int =
+        if (groupId == NoteGroup.DEFAULT_ID) notes.size else notes.count { it.groupId == groupId }
+
+    fun notesInScope(scope: EditSearchScope): List<NoteItem> =
+        if (selectedGroupId == NoteGroup.DEFAULT_ID || scope == EditSearchScope.Global) notes
+        else notes.filter { it.groupId == selectedGroupId }
 
     fun filteredAndSortedNotes(
         query: String,
@@ -80,11 +88,7 @@ data class NotesStoreState(
         contentMatches: Set<String> = emptySet(),
     ): List<NoteItem> {
         val trimmedQuery = query.trim()
-        val byGroup = if (trimmedQuery.isNotEmpty() && searchScope == EditSearchScope.Global) {
-            notes
-        } else {
-            notes.filter { it.groupId == selectedGroupId }
-        }
+        val byGroup = notesInScope(if (trimmedQuery.isEmpty()) EditSearchScope.InGroup else searchScope)
         val matched = if (trimmedQuery.isEmpty()) {
             byGroup
         } else {
