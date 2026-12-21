@@ -1424,19 +1424,19 @@ fun FileActionToastPill(
 @Composable
 fun ArchiveDialog(
     nodes: List<FileNode>,
-    inProjectRoot: Boolean,
+    extract: Boolean,
+    requiresDirectoryChoice: Boolean,
     existingNames: Set<String>,
     onCurrent: (String) -> Unit,
     onChooseDirectory: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val extract = FileRules.shouldExtract(nodes)
     var name by remember { mutableStateOf(FileRules.defaultArchiveName(nodes)) }
     val base = name.trim()
     val output = if (extract || base.endsWith(".zip", true)) base else "$base.zip"
     val error = FileRules.validateSingleEntryName(base)
     val currentError = when {
-        inProjectRoot -> "请选择其他目录"
+        requiresDirectoryChoice -> "请选择其他目录"
         output in existingNames -> "名称已存在"
         else -> null
     }

@@ -81,11 +81,6 @@ fun OpCompressIcon(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun OpExtractIcon(color: Color, modifier: Modifier = Modifier) {
-    FluentIcon(R.drawable.fluent_archive_arrow_back, color, modifier)
-}
-
-@Composable
 fun OpInfoIcon(color: Color, modifier: Modifier = Modifier) {
     Icon(Icons.Outlined.Info, null, modifier, tint = color)
 }

@@ -112,6 +112,24 @@ internal fun MediaViewer(
 ) {
     val state = remember(gallery) { GalleryState(gallery) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { onPause(state.current.path, state.position) }
+    ViewerDialog(onClose) {
+        CompositionLocalProvider(LocalThumbnails provides thumbnails) {
+            val entry = state.current
+            key(entry.path) {
+                if (entry.type == FileTypeFilter.Image) Photo(storage, state) { onEdit(entry.path) }
+                else Video(storage, state)
+            }
+            if (state.properties) {
+                val name = entry.path.last()
+                val node = FileNode(name, name, FileEntryType.File, entry.size, modifiedAtMs = entry.modified, permissions = "未知")
+                FilePropertiesSheet(node, entry.path.dropLast(1)) { state.properties = false }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ViewerDialog(onClose: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
         SideEffect {
@@ -122,21 +140,9 @@ internal fun MediaViewer(
             window.isNavigationBarContrastEnforced = false
         }
         MaterialTheme(colorScheme = AppColors.lightScheme) {
-            CompositionLocalProvider(
-                LocalIndication provides PressHighlight(AppColors.lightScheme.onSurface),
-                LocalThumbnails provides thumbnails,
-            ) {
-                val entry = state.current
+            CompositionLocalProvider(LocalIndication provides PressHighlight(AppColors.lightScheme.onSurface)) {
                 Box(Modifier.fillMaxSize().background(viewerBackground).systemBarsPadding().displayCutoutPadding()) {
-                    key(entry.path) {
-                        if (entry.type == FileTypeFilter.Image) Photo(storage, state) { onEdit(entry.path) }
-                        else Video(storage, state)
-                    }
-                    if (state.properties) {
-                        val name = entry.path.last()
-                        val node = FileNode(name, name, FileEntryType.File, entry.size, modifiedAtMs = entry.modified, permissions = "未知")
-                        FilePropertiesSheet(node, entry.path.dropLast(1)) { state.properties = false }
-                    }
+                    content()
                 }
             }
         }

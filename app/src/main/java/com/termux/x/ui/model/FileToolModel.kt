@@ -151,7 +151,6 @@ enum class DirectoryPickerPurpose {
 @Immutable
 data class FileActionAvailability(
     val archive: Boolean = false,
-    val extract: Boolean = false,
     val copy: Boolean = false,
     val move: Boolean = false,
     val rename: Boolean = false,
@@ -481,8 +480,8 @@ object FileRules {
     fun canExtract(name: String): Boolean =
         name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("zip", "jar", "apk", "tar", "gz", "tgz")
 
-    fun shouldExtract(nodes: List<FileNode>): Boolean =
-        nodes.singleOrNull()?.let { !it.isDirectory && canExtract(it.name) } == true
+    fun opensExtractionDialog(name: String): Boolean =
+        FileTypeFilter.isArchiveFileName(name) && canExtract(name)
 
     fun defaultArchiveName(nodes: List<FileNode>): String {
         val node = nodes.singleOrNull() ?: return "压缩包"
@@ -504,7 +503,6 @@ object FileRules {
 
         return FileActionAvailability(
             archive = !hasProtectedRoot,
-            extract = shouldExtract(selectedNodes),
             copy = !hasProtectedRoot,
             move = !hasFirstLevelProject && !hasProtectedRoot,
             rename = count == 1 && !hasProtectedRoot,

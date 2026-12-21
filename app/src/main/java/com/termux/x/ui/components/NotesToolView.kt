@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,6 +78,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -261,7 +263,9 @@ internal fun NotesToolScreen(
                     .padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WorkspaceIconSlot { EntryArtwork(iconSize = 26.dp) }
+                WorkspaceIconSlot {
+                    Image(painterResource(R.drawable.notes_header), null, Modifier.size(26.dp))
+                }
                 Text(
                     text = "编辑",
                     style = TextStyle(

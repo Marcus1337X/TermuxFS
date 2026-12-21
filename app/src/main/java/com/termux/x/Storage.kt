@@ -18,6 +18,7 @@ import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.charset.CharacterCodingException
 import java.nio.file.Files
 import java.util.Properties
 
@@ -184,10 +185,17 @@ class Storage(context: Context, private val home: Uri?) {
         return buffer
     }
 
-    fun read(path: List<String>): String = access(path) {
+    fun read(path: List<String>): String = readText(path, "暂不支持预览")
+
+    private fun readText(path: List<String>, unsupported: String): String = access(path) {
+        check(!path.last().endsWith(".pdf", ignoreCase = true)) { unsupported }
         val data = bytes(it)
-        check(0.toByte() !in data) { "无法编辑二进制文件" }
-        data.decodeToString(throwOnInvalidSequence = true)
+        check(0.toByte() !in data) { unsupported }
+        try {
+            data.decodeToString(throwOnInvalidSequence = true)
+        } catch (e: CharacterCodingException) {
+            throw IOException(unsupported, e)
+        }
     }
 
     fun write(path: List<String>, text: String) {
@@ -271,7 +279,7 @@ class Storage(context: Context, private val home: Uri?) {
                 check(destination != projectsRoot || node.isDirectory) { "项目仅可添加目录" }
                 if (destination == notesRoot) {
                     check(!node.isDirectory && CodeLanguageDetector.isTextFile(node.name)) { "仅可添加文本文件" }
-                    read(path)
+                    readText(path, "仅可添加文本文件")
                 }
                 CopySource(path, destination + node.name, node.isDirectory)
             }

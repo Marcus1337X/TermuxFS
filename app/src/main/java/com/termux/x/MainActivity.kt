@@ -89,7 +89,7 @@ private fun Context.openTermux(directory: String) {
 }
 
 private data class Document(val path: List<String>, val text: String, val position: EditorPosition? = null)
-private enum class Panel { Add, New, EditorSettings, Groups, Assign, Rename, Delete, Properties, Copy, Move, Archive, ArchiveTarget }
+private enum class Panel { Add, New, EditorSettings, Groups, Assign, Rename, Delete, Properties, Copy, Move, Archive, Extract, ArchiveTarget, ExtractTarget }
 
 @Composable
 private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit) {
@@ -249,6 +249,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         }
     }
     var media by remember { mutableStateOf<MediaGallery?>(null) }
+    var pdf by remember { mutableStateOf<List<String>?>(null) }
     fun clearReader() {
         prefs.edit().remove("reader-path").apply()
     }
@@ -259,7 +260,9 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         val file = List(parts.length()) { parts.getString(it) }
         busy = true
         try {
-            if (prefs.getBoolean("reader-media", false)) {
+            if (file.last().endsWith(".pdf", true)) {
+                pdf = file
+            } else if (prefs.getBoolean("reader-media", false)) {
                 val parent = file.dropLast(1)
                 val items = withContext(Dispatchers.IO) {
                     val nodes = storage.list(parent)
@@ -303,8 +306,18 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         stagedApk?.let { File(context.cacheDir, "install/$it").delete() }
         stagedApk = null
     }
+    fun action(next: Panel, parent: List<String>, nodes: List<FileNode>) {
+        source = parent
+        targets = nodes
+        panel = next
+    }
     fun open(file: List<String>, gallery: List<MediaEntry>) {
-        if (file.last().endsWith(".apk", ignoreCase = true)) {
+        val name = file.last()
+        if (name.endsWith(".pdf", ignoreCase = true)) {
+            pdf = file
+            return
+        }
+        if (name.endsWith(".apk", ignoreCase = true)) {
             lateinit var apk: File
             runIo({
                 stagedApk = apk.name
@@ -317,6 +330,14 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                 }
             }) {
                 apk = ApkProvider.prepare(context, storage, file)
+            }
+            return
+        }
+        if (FileTypeFilter.isArchiveFileName(name)) {
+            if (FileRules.opensExtractionDialog(name)) {
+                action(Panel.Extract, file.dropLast(1), listOf(FileNode(name, name, FileEntryType.File)))
+            } else {
+                message("不支持此压缩格式")
             }
             return
         }
@@ -341,11 +362,6 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             if (filtered.none { it.path == file }) text = storage.read(file)
         }
     }
-    fun action(next: Panel, parent: List<String>, nodes: List<FileNode>) {
-        source = parent
-        targets = nodes
-        panel = next
-    }
     val state = remember(entries, group, sort, revision, editing) {
         if (editing) library.snapshot(entries, group, sort) else NotesStoreState()
     }
@@ -361,8 +377,8 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         } else addTarget = destination
     }
     val dismiss = { panel = null; addTarget = null }
+    val extract = panel == Panel.Extract || panel == Panel.ExtractTarget
     fun saveArchive(destination: List<String>, name: String) {
-        val extract = FileRules.shouldExtract(targets)
         dismiss()
         runIo({ message(if (extract) "已解压" else "已压缩") }) {
             storage.archive(source, targets, destination, name, extract)
@@ -478,21 +494,25 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         Panel.Properties -> CompositionLocalProvider(LocalThumbnails provides thumbnails) {
             FilePropertiesSheet(targets.single(), source, onDismiss = dismiss)
         }
-        Panel.Archive -> ArchiveDialog(
-            targets, FileRules.isProjectStorageRoot(source), if (source == path) names else emptySet(),
+        Panel.Archive, Panel.Extract -> ArchiveDialog(
+            targets, extract, FileRules.isProjectStorageRoot(source) || source == notesRoot,
+            if (source == path) names else emptySet(),
             onCurrent = { saveArchive(source, it) },
-            onChooseDirectory = { archiveOutput = it; panel = Panel.ArchiveTarget },
+            onChooseDirectory = {
+                archiveOutput = it
+                panel = if (extract) Panel.ExtractTarget else Panel.ArchiveTarget
+            },
             onDismiss = dismiss,
         )
-        Panel.Add, Panel.Copy, Panel.Move, Panel.ArchiveTarget -> {
+        Panel.Add, Panel.Copy, Panel.Move, Panel.ArchiveTarget, Panel.ExtractTarget -> {
             val destination = addTarget
             val move = panel == Panel.Move
-            val archive = panel == Panel.ArchiveTarget
+            val archive = panel == Panel.ArchiveTarget || panel == Panel.ExtractTarget
             val purpose = when {
                 destination != null -> DirectoryPickerPurpose.Add
                 move -> DirectoryPickerPurpose.Move
                 !archive -> DirectoryPickerPurpose.Copy
-                FileRules.shouldExtract(targets) -> DirectoryPickerPurpose.Extract
+                extract -> DirectoryPickerPurpose.Extract
                 else -> DirectoryPickerPurpose.Compress
             }
             TargetDirectoryPickerSheet(
@@ -536,6 +556,21 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         null -> Unit
     }
     if (busy) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { CircularProgressIndicator() }
+    pdf?.let { file ->
+        val savedPath = remember(file) { JSONArray(file).toString() }
+        val pageKey = "pdf-page:$savedPath"
+        PdfViewer(
+            storage, file, remember(file) { prefs.getInt(pageKey, 0) },
+            onPause = { page ->
+                prefs.edit().putString("reader-path", savedPath).putInt(pageKey, page).apply()
+            },
+            onClose = { page ->
+                if (page != null) prefs.edit().putInt(pageKey, page).apply()
+                clearReader()
+                pdf = null
+            },
+        )
+    }
     media?.let { gallery ->
         MediaViewer(storage, thumbnails, gallery, onPause = { path, time ->
             prefs.edit().putString("reader-path", JSONArray(path).toString()).putBoolean("reader-media", true)

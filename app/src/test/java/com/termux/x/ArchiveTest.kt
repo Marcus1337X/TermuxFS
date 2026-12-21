@@ -55,12 +55,15 @@ class ArchiveTest {
         }
     }
 
-    @Test fun selectionControlsArchiveAction() {
+    @Test fun tapOpensExtractionWhileSelectionKeepsCompression() {
+        for (name in listOf("demo.ZIP", "demo.jar", "demo.tar", "demo.TAR.GZ", "demo.tgz", "demo.gz")) {
+            assertTrue(FileRules.opensExtractionDialog(name))
+        }
+        for (name in listOf("demo.APK", "demo.rar", "demo.7z", "demo.zip.txt")) {
+            assertFalse(FileRules.opensExtractionDialog(name))
+        }
         val item = FileNode("1", "demo.TAR.GZ", FileEntryType.File)
-        val folder = item.copy(type = FileEntryType.Folder)
-        assertTrue(FileRules.shouldExtract(listOf(item)))
-        assertFalse(FileRules.shouldExtract(listOf(folder)))
-        assertFalse(FileRules.shouldExtract(listOf(item, folder)))
+        assertTrue(FileRules.computeActionAvailability(listOf(item), emptyList()).archive)
         assertEquals("demo", FileRules.defaultArchiveName(listOf(item)))
     }
 }

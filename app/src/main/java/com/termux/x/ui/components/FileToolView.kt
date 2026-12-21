@@ -1228,11 +1228,11 @@ private fun FileSelectionBottomPanel(
 ) {
     SelectionPanel(selectedCount, onSelectAll, onCancel) {
         SelectionAction(
-            if (availability.extract) "解压" else "压缩",
+            "压缩",
             { onOperationClick(FileOperation.Archive) },
             enabled = availability.archive,
         ) { color, size ->
-            if (availability.extract) OpExtractIcon(color, size) else OpCompressIcon(color, size)
+            OpCompressIcon(color, size)
         }
         DockDivider()
         SelectionAction("复制", { onOperationClick(FileOperation.Copy) }, availability.copy) { color, size ->
