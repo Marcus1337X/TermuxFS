@@ -10,6 +10,7 @@ import android.system.Os
 import android.system.OsConstants
 import android.system.StructStat
 import com.termux.x.ui.editor.CodeLanguageDetector
+import com.termux.x.ui.model.EntryNames
 import com.termux.x.ui.model.FileEntryType
 import com.termux.x.ui.model.FileNode
 import com.termux.x.ui.model.FileRules
@@ -260,18 +261,37 @@ class Storage(context: Context, private val home: Uri?) {
 
     fun delete(path: List<String>) = deleteTree(path, entry(path).isDirectory)
 
-    fun rename(path: List<String>, name: String) {
-        validate(name)
-        if (path.last() != name) copyOrMove(path, path.dropLast(1) + name, true)
+    internal fun namesAt(parent: List<String>) = EntryNames(list(parent).map { it.name }, parent.shared)
+
+    fun createNew(parent: List<String>, name: String, folder: Boolean): String {
+        val actual = namesAt(parent).reserve(name, folder)
+        create(parent + actual, folder)
+        return actual
     }
 
-    fun transfer(path: List<String>, dest: List<String>, move: Boolean) =
-        copyOrMove(path, dest + path.last(), move)
+    fun rename(path: List<String>, name: String): String {
+        validate(name)
+        if (path.last() == name) return name
+        val parent = path.dropLast(1)
+        val siblings = list(parent)
+        val node = siblings.firstOrNull { it.name == path.last() } ?: throw IOException("${path.last()} 不存在")
+        val actual = EntryNames(siblings.map { it.name }, parent.shared).reserve(name, node.isDirectory)
+        copyOrMove(path, parent + actual, true, node.isDirectory)
+        return actual
+    }
 
-    fun add(sources: Set<List<String>>, destination: List<String>, move: Boolean) {
+    internal fun transfer(path: List<String>, dest: List<String>, move: Boolean, names: EntryNames) {
+        val node = entry(path)
+        val target = dest + names.reserve(node.name, node.isDirectory)
+        copyOrMove(path, target, move, node.isDirectory)
+    }
+
+    internal data class Addition(val names: List<String>, val warning: String?)
+
+    internal fun add(sources: Set<List<String>>, destination: List<String>, move: Boolean): Addition {
         require(sources.isNotEmpty()) { "请选择文件或目录" }
-        val existing = list(destination).map { it.name }
-        FileRules.additionError(sources, destination, existing, move)?.let { error(it) }
+        FileRules.additionError(sources, destination, move)?.let { error(it) }
+        val names = namesAt(destination)
         val nodes = sources.groupBy { it.dropLast(1) }.flatMap { (parent, paths) ->
             val available = visibleEntries(parent, list(parent)).associateBy { it.name }
             paths.map { path ->
@@ -281,26 +301,31 @@ class Storage(context: Context, private val home: Uri?) {
                     check(!node.isDirectory && CodeLanguageDetector.isTextFile(node.name)) { "仅可添加文本文件" }
                     readText(path, "仅可添加文本文件")
                 }
-                CopySource(path, destination + node.name, node.isDirectory)
+                CopySource(path, destination + names.reserve(node.name, node.isDirectory), node.isDirectory)
             }
         }
-        copyBatch(nodes, move)
+        val warning = try {
+            copyBatch(nodes, move)
+            null
+        } catch (e: OriginalRemovalException) {
+            e.message
+        }
+        return Addition(nodes.map { it.target.last() }, warning)
     }
 
-    class OriginalRemovalException(path: List<String>, cause: Exception) :
+    private class OriginalRemovalException(path: List<String>, cause: Exception) :
         IOException("已复制，未能删除原件：${path.last()}", cause)
 
     private data class CopySource(val path: List<String>, val target: List<String>, val folder: Boolean)
 
-    private fun copyOrMove(path: List<String>, target: List<String>, move: Boolean) {
-        val source = entry(path)
+    private fun copyOrMove(path: List<String>, target: List<String>, move: Boolean, folder: Boolean) {
         val nested = target.size >= path.size && path.indices.all { path[it].equals(target[it], ignoreCase = path.shared) }
         require(!nested) { "不能复制或移动到自身或子目录" }
         if (move && path.shared && target.shared) {
             Files.move(local(path).toPath(), local(target).toPath())
             return
         }
-        copyBatch(listOf(CopySource(path, target, source.isDirectory)), move)
+        copyBatch(listOf(CopySource(path, target, folder)), move)
     }
 
     private fun copyBatch(sources: List<CopySource>, move: Boolean) {
@@ -310,7 +335,10 @@ class Storage(context: Context, private val home: Uri?) {
             create(to, folder)
             created.add(to)
             if (folder) {
-                list(from).forEach { copy(from + it.name, to + it.name, it.isDirectory) }
+                val names = EntryNames(shared = to.shared)
+                list(from).forEach { child ->
+                    copy(from + child.name, to + names.reserve(child.name, child.isDirectory), child.isDirectory)
+                }
                 if (move) originals.add(from to null)
             } else {
                 access(from) { input ->

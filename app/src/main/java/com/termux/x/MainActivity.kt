@@ -384,7 +384,6 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             storage.archive(source, targets, destination, name, extract)
         }
     }
-    val names = entries.mapTo(mutableSetOf()) { it.name }
 
     if (home == null || (failure != null && relative.isEmpty() && section == FileToolSection.Directory)) {
         Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -444,17 +443,17 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
 
     when (if (addTarget != null) Panel.Add else panel) {
         Panel.New -> if (editing) {
-            CreateNoteSheet(names, {}, dismiss) { name ->
+            CreateNoteSheet({}, dismiss) { name ->
                 dismiss()
-                val file = notesRoot + name
+                lateinit var created: String
                 runIo({
-                    library.assign(listOf(name), group)
-                    onDocumentChange(Document(file, ""))
-                }) { storage.create(file, false) }
+                    library.assign(listOf(created), group)
+                    onDocumentChange(Document(notesRoot + created, ""))
+                }) { created = storage.createNew(notesRoot, name, false) }
             }
-        } else CreateFileEntryModal(path == projectsRoot, names, {}, dismiss) { name, type ->
+        } else CreateFileEntryModal(path == projectsRoot, {}, dismiss) { name, type ->
             dismiss()
-            runIo { storage.create(path + name, type != FileEntryType.File) }
+            runIo { storage.createNew(path, name, type != FileEntryType.File) }
         }
         Panel.EditorSettings -> EditorLiveSettingsSheet(
             prefs = settings,
@@ -477,10 +476,13 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             revision++
             dismiss()
         }, dismiss)
-        Panel.Rename -> FileRenameDialog(targets.single(), if (source == path) names else emptySet(), {}, dismiss) { name ->
+        Panel.Rename -> FileRenameDialog(targets.single(), {}, dismiss) { name ->
             dismiss()
             val old = targets.single().name
-            runIo({ if (source == notesRoot) library.rename(old, name) }) { storage.rename(source + old, name) }
+            lateinit var actual: String
+            runIo({ if (source == notesRoot) library.rename(old, actual) }) {
+                actual = storage.rename(source + old, name)
+            }
         }
         Panel.Delete -> FileDeleteConfirmDialog(targets, null, dismiss) {
             dismiss()
@@ -494,16 +496,32 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         Panel.Properties -> CompositionLocalProvider(LocalThumbnails provides thumbnails) {
             FilePropertiesSheet(targets.single(), source, onDismiss = dismiss)
         }
-        Panel.Archive, Panel.Extract -> ArchiveDialog(
-            targets, extract, FileRules.isProjectStorageRoot(source) || source == notesRoot,
-            if (source == path) names else emptySet(),
-            onCurrent = { saveArchive(source, it) },
-            onChooseDirectory = {
-                archiveOutput = it
-                panel = if (extract) Panel.ExtractTarget else Panel.ArchiveTarget
-            },
-            onDismiss = dismiss,
-        )
+        Panel.Archive, Panel.Extract -> {
+            val choose = FileRules.isProjectStorageRoot(source) || source == notesRoot
+            val siblings by produceState<Set<String>?>(null, source) {
+                try {
+                    value = if (choose) emptySet() else withContext(Dispatchers.IO) {
+                        storage.list(source).mapTo(hashSetOf()) { it.name }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    dismiss()
+                    message(e.message ?: "无法读取目录")
+                }
+            }
+            siblings?.let { names ->
+                ArchiveDialog(
+                    targets, extract, choose, names, FileRules.sectionOf(source) == FileToolSection.SystemStorage,
+                    onCurrent = { saveArchive(source, it) },
+                    onChooseDirectory = {
+                        archiveOutput = it
+                        panel = if (extract) Panel.ExtractTarget else Panel.ArchiveTarget
+                    },
+                    onDismiss = dismiss,
+                )
+            }
+        }
         Panel.Add, Panel.Copy, Panel.Move, Panel.ArchiveTarget, Panel.ExtractTarget -> {
             val destination = addTarget
             val move = panel == Panel.Move
@@ -524,19 +542,14 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                 onAdd = { paths, removeOriginals ->
                     val dest = checkNotNull(destination)
                     check(path == dest) { "目标目录已更改" }
-                    val warning = try {
-                        withContext(Dispatchers.IO) { storage.add(paths, dest, removeOriginals) }
-                        null
-                    } catch (e: Storage.OriginalRemovalException) {
-                        e.message
-                    }
-                    if (dest == notesRoot) library.assign(paths.map { it.last() }, group)
+                    val result = withContext(Dispatchers.IO) { storage.add(paths, dest, removeOriginals) }
+                    if (dest == notesRoot) library.assign(result.names, group)
                     revision++
                     dismiss()
-                    message(warning ?: "已添加 ${paths.size} 项")
+                    message(result.warning ?: "已添加 ${paths.size} 项")
                 },
                 listHeightPx = listHeightPx,
-                onCreateFolderAt = { parent, name -> withContext(Dispatchers.IO) { storage.create(parent + name, true) } },
+                onCreateFolderAt = { parent, name -> withContext(Dispatchers.IO) { storage.createNew(parent, name, true) } },
                 onConfirmTarget = { dest ->
                     if (archive) {
                         saveArchive(dest, archiveOutput)
@@ -544,8 +557,9 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                     }
                     dismiss()
                     runIo({ message(if (move) "已移动" else "已复制") }) {
+                        val names = storage.namesAt(dest)
                         for (item in targets) {
-                            storage.transfer(source + item.name, dest, move)
+                            storage.transfer(source + item.name, dest, move, names)
                             if (move && source == notesRoot) library.assign(listOf(item.name), NoteGroup.DEFAULT_ID)
                         }
                     }

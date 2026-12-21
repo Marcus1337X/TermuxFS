@@ -410,19 +410,15 @@ object FileRules {
     fun additionError(
         sources: Set<List<String>>,
         destination: List<String>,
-        existingNames: Collection<String>,
         move: Boolean,
     ): String? {
         val shared = sectionOf(destination) == FileToolSection.SystemStorage
-        fun key(name: String) = if (shared) name.lowercase(Locale.ROOT) else name
-        val names = existingNames.mapTo(hashSetOf(), ::key)
         for (source in sources) {
             if (move && isProjectStorageRoot(source.dropLast(1))) return "项目根目录仅可复制"
             if (source.size <= destination.size && source.indices.all { source[it].equals(destination[it], shared) }) {
                 return "不能添加到自身或子目录"
             }
             if ((1 until source.size).any { source.take(it) in sources }) return "已同时选择父目录与子项"
-            if (!names.add(key(source.last()))) return "存在同名项：${source.last()}"
         }
         return null
     }
@@ -597,11 +593,9 @@ object FileRules {
 
     fun validateTransferTargetEntries(
         purpose: DirectoryPickerPurpose,
-        targetEntries: List<FileNode>,
         sourceParentSegments: List<String>,
         sourceNodes: List<FileNode>,
         targetSegments: List<String>,
-        outputName: String? = null,
     ): String? {
         if (sourceNodes.isEmpty()) return "未选择任何对象"
 
@@ -619,18 +613,6 @@ object FileRules {
                 if (isSameOrDescendantPath(srcPath, targetSegments)) {
                     return "目标不能是原目录或其子目录"
                 }
-            }
-        }
-
-        if (purpose == DirectoryPickerPurpose.Compress || purpose == DirectoryPickerPurpose.Extract) {
-            return if (targetEntries.any { it.name == outputName }) "目标目录存在同名项" else null
-        }
-
-        if (targetEntries.isNotEmpty()) {
-            val existingNames = HashSet<String>(targetEntries.size * 2)
-            for (entry in targetEntries) existingNames.add(entry.name)
-            if (sourceNodes.any { it.name in existingNames }) {
-                return "目标目录存在同名项"
             }
         }
 

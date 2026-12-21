@@ -1266,7 +1266,6 @@ private fun hasValidFileExtension(rawName: String): Boolean {
 @Composable
 fun CreateFileEntryModal(
     isProjectRootOnly: Boolean,
-    existingNames: Set<String> = emptySet(),
     onRequestShowImeWindowMode: () -> Unit,
     onCancel: () -> Unit,
     onConfirm: (name: String, type: FileEntryType) -> Unit,
@@ -1288,17 +1287,7 @@ fun CreateFileEntryModal(
         isProjectMode && trimmedName.contains('.') -> "名称不能含点号"
         else -> null
     }
-    val immediateError = when {
-        trimmedName.isEmpty() -> null
-        else -> {
-            val baseError = FileRules.validateSingleEntryName(trimmedName)
-            when {
-                baseError != null -> baseError
-                trimmedName in existingNames -> "名称已存在"
-                else -> null
-            }
-        }
-    }
+    val immediateError = if (trimmedName.isEmpty()) null else FileRules.validateSingleEntryName(trimmedName)
     val validationError = immediateError ?: if (attemptedSubmit) suffixViolationMsg else null
     val canConfirm = trimmedName.isNotEmpty() && immediateError == null && !(attemptedSubmit && suffixViolationMsg != null)
     val showInputErrorBorder = validationError != null

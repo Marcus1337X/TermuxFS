@@ -1,5 +1,7 @@
 package com.termux.x
 
+import com.termux.x.ui.model.EntryNames
+import com.termux.x.ui.model.FileToolSection
 import com.termux.x.ui.model.FileNode
 import com.termux.x.ui.model.FileRules
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
@@ -18,7 +20,7 @@ fun Storage.archive(
     extract: Boolean,
 ) {
     require(!FileRules.isProjectStorageRoot(destination)) { "请进入具体项目目录后再操作" }
-    val output = destination + outputName
+    val output = destination + namesAt(destination).reserve(outputName, extract)
     val created = mutableListOf<List<String>>()
     fun add(path: List<String>, directory: Boolean) {
         create(path, directory)
@@ -30,6 +32,7 @@ fun Storage.archive(
             add(output, true)
             binaryInput(parent + archive).use { input ->
                 unpack(archive, input,
+                    shared = FileRules.sectionOf(destination) == FileToolSection.SystemStorage,
                     makeFolder = { add(output + it, true) },
                     openFile = {
                         val path = output + it
@@ -74,26 +77,44 @@ internal fun unpack(
     input: InputStream,
     makeFolder: (List<String>) -> Unit,
     openFile: (List<String>) -> OutputStream,
+    shared: Boolean = false,
 ) {
     var entries = 0
     var remaining = 512L * 1024 * 1024
     val buffer = ByteArray(16384)
-    val directories = mutableSetOf<List<String>>()
+    class Directory(val name: String, var explicit: Boolean) {
+        val names = EntryNames(shared = shared)
+        val children = mutableMapOf<String, Directory>()
+    }
+    val root = Directory("", true)
+    var directoryCount = 0
     fun entry(raw: String, folder: Boolean, data: InputStream) {
         check(++entries <= 50_000) { "压缩包条目超过 50000 项" }
         val normalized = raw.replace('\\', '/')
         val parts = normalized.split('/').filter { it.isNotEmpty() && it != "." }
         require(!normalized.startsWith('/') && parts.none { it == ".." || '\u0000' in it }) { "压缩包包含非法路径" }
         require(parts.size <= 128 && (folder || parts.isNotEmpty())) { "压缩包路径无效或层级过深" }
-        for (i in 1..(if (folder) parts.size else parts.size - 1)) {
-            val dir = parts.take(i)
-            if (directories.add(dir)) {
-                check(directories.size <= 50_000) { "解压目录过多" }
-                makeFolder(dir)
+        val path = mutableListOf<String>()
+        var parent = root
+        for (i in 0 until (if (folder) parts.size else parts.lastIndex)) {
+            val part = parts[i]
+            val explicit = folder && i == parts.lastIndex
+            val current = parent.children[part]
+            if (current == null || (explicit && current.explicit)) {
+                check(++directoryCount <= 50_000) { "解压目录过多" }
+                val child = Directory(parent.names.reserve(part, true), explicit)
+                parent.children[part] = child
+                path.add(child.name)
+                makeFolder(path.toList())
+                parent = child
+            } else {
+                if (explicit) current.explicit = true
+                path.add(current.name)
+                parent = current
             }
         }
         if (folder) return
-        openFile(parts).use { output ->
+        openFile(path + parent.names.reserve(parts.last(), false)).use { output ->
             while (true) {
                 val count = data.read(buffer)
                 if (count < 0) break

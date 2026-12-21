@@ -1401,7 +1401,6 @@ private fun NoteGroupNameSheet(
 
 @Composable
 fun CreateNoteSheet(
-    existingNames: Set<String>,
     onRequestShowImeWindowMode: () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (fileName: String) -> Unit,
@@ -1409,9 +1408,7 @@ fun CreateNoteSheet(
     var nameText by remember { mutableStateOf("") }
     val trimmed = nameText.trim()
     val fileName = if (FileRules.hasValidFileExtension(trimmed)) FileRules.normalizeNewFileName(trimmed) else "$trimmed.txt"
-    val errorMsg = if (trimmed.isEmpty()) null else {
-        FileRules.validateSingleEntryName(trimmed) ?: if (fileName in existingNames) "名称已存在" else null
-    }
+    val errorMsg = if (trimmed.isEmpty()) null else FileRules.validateSingleEntryName(trimmed)
     val canConfirm = trimmed.isNotEmpty() && errorMsg == null
 
     val focusRequester = remember { FocusRequester() }

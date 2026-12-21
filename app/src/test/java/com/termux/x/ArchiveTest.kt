@@ -47,6 +47,23 @@ class ArchiveTest {
         checkFile("note.txt.gz", gzip(text), "note.txt")
     }
 
+    @Test fun repeatedPathsAreExtractedWithoutOverwritingEarlierEntries() {
+        val data = ByteArrayOutputStream()
+        ZipOutputStream(data).use { zip ->
+            for (name in listOf("X.txt", "./X.txt", "X.txt/a", "X.txt/b", "X.txt/", "./X.txt/", "X.txt/c")) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.closeEntry()
+            }
+        }
+        val folders = mutableListOf<String>()
+        val files = mutableListOf<String>()
+        unpack("demo.zip", data.toByteArray().inputStream(),
+            { folders.add(it.joinToString("/")) },
+            { files.add(it.joinToString("/")); ByteArrayOutputStream() })
+        assertEquals(listOf("X.txt（1）", "X.txt（2）"), folders)
+        assertEquals(listOf("X.txt", "X（1）.txt", "X.txt（1）/a", "X.txt（1）/b", "X.txt（2）/c"), files)
+    }
+
     @Test fun unsafePathsAreRejectedBeforeWriting() {
         for (name in listOf("../escape", "/absolute", "src/../../bad")) {
             assertThrows(IllegalArgumentException::class.java) {

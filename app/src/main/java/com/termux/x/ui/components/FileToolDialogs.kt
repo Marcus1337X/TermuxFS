@@ -109,6 +109,7 @@ import com.termux.x.ui.model.FileEntryType
 import com.termux.x.ui.model.FileNode
 import com.termux.x.visibleEntries
 import com.termux.x.editorDisplayPath
+import com.termux.x.ui.model.EntryNames
 import com.termux.x.ui.model.FileRules
 import com.termux.x.ui.model.FileToolSection
 import com.termux.x.ui.theme.AppColors
@@ -119,7 +120,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun FileRenameDialog(
     node: FileNode,
-    siblingNames: Set<String>,
     onRequestShowImeWindowMode: () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
@@ -146,18 +146,7 @@ fun FileRenameDialog(
         node.type == FileEntryType.ProjectFolder && trimmedInput.contains('.') -> "名称不能含点号"
         else -> null
     }
-    val immediateError = remember(rawInput, trimmedInput, node.name, siblingNames) {
-        if (trimmedInput.isEmpty() || unchanged) {
-            null
-        } else {
-            val baseErr = FileRules.validateSingleEntryName(rawInput)
-            when {
-                baseErr != null -> baseErr
-                rawInput in siblingNames -> "名称已存在"
-                else -> null
-            }
-        }
-    }
+    val immediateError = if (trimmedInput.isEmpty() || unchanged) null else FileRules.validateSingleEntryName(rawInput)
     val validationError = immediateError ?: if (attemptedSubmit) suffixViolationMsg else null
     val canConfirm = trimmedInput.isNotEmpty() && !unchanged && immediateError == null && !(attemptedSubmit && suffixViolationMsg != null)
 
@@ -682,7 +671,7 @@ fun TargetDirectoryPickerSheet(
     sourceParentSegments: List<String>,
     sourceNodes: List<FileNode>,
     listHeightPx: Int,
-    onCreateFolderAt: suspend (targetSegments: List<String>, folderName: String) -> Unit,
+    onCreateFolderAt: suspend (targetSegments: List<String>, folderName: String) -> String,
     onConfirmTarget: (targetSegments: List<String>) -> Unit,
     onAdd: suspend (Set<List<String>>, Boolean) -> Unit,
     isTypeScript: suspend (List<String>) -> Boolean,
@@ -857,28 +846,30 @@ fun TargetDirectoryPickerSheet(
 
     val validationError = if (adding) {
         remember(chosen, sourceParentSegments, removeOriginals) {
-            FileRules.additionError(chosen, sourceParentSegments, emptyList(), removeOriginals)
+            FileRules.additionError(chosen, sourceParentSegments, removeOriginals)
         }
     } else loadError ?: remember(
         purpose,
-        outputName,
-        allEntriesInCurrent,
         sourceParentSegments,
         sourceNodes,
         currentSegments,
     ) {
         FileRules.validateTransferTargetEntries(
             purpose = purpose,
-            targetEntries = allEntriesInCurrent,
             sourceParentSegments = sourceParentSegments,
             sourceNodes = sourceNodes,
             targetSegments = currentSegments,
-            outputName = outputName,
         )
     }
     val canConfirm = validationError == null && !isExecuting && !isClosing &&
         (if (adding) chosen.isNotEmpty() else !locationsOnly && !isLoadingCurrent)
 
+    val archiveName = remember(outputName, allEntriesInCurrent, section, purpose) {
+        outputName?.let {
+            EntryNames(allEntriesInCurrent.map { node -> node.name }, section == FileToolSection.SystemStorage)
+                .reserve(it, purpose == DirectoryPickerPurpose.Extract)
+        }
+    }
     val actionHeaderRight = when (purpose) {
         DirectoryPickerPurpose.Add -> "已选 ${chosen.size} 项"
         DirectoryPickerPurpose.Compress -> "保存压缩包"
@@ -936,7 +927,7 @@ fun TargetDirectoryPickerSheet(
 
                 SheetTitleHeader(
                     title = if (adding) "添加" else "选择目录",
-                    trailingText = actionHeaderRight,
+                    trailingText = if (canConfirm && archiveName != null) archiveName else actionHeaderRight,
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1192,7 +1183,6 @@ fun TargetDirectoryPickerSheet(
         if (showNewFolderDialog) {
             PickerNewFolderDialog(
                 isProjectRoot = FileRules.isProjectStorageRoot(currentSegments),
-                existingNames = allEntriesInCurrent.map { it.name }.toSet(),
                 onRequestShowImeWindowMode = onRequestShowImeWindowMode,
                 onDismiss = {
                     showNewFolderDialog = false
@@ -1204,8 +1194,8 @@ fun TargetDirectoryPickerSheet(
                     isExecuting = true
                     coroutineScope.launch {
                         try {
-                            onCreateFolderAt(currentSegments, newFolderName)
-                            currentSegments = currentSegments + newFolderName
+                            val createdName = onCreateFolderAt(currentSegments, newFolderName)
+                            currentSegments = currentSegments + createdName
                             folderMessage = "已创建目录"
                         } catch (e: Exception) {
                             folderMessage = e.message ?: "创建失败"
@@ -1224,7 +1214,6 @@ fun TargetDirectoryPickerSheet(
 @Composable
 private fun PickerNewFolderDialog(
     isProjectRoot: Boolean,
-    existingNames: Set<String>,
     onRequestShowImeWindowMode: () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
@@ -1234,18 +1223,7 @@ private fun PickerNewFolderDialog(
 
     val trimmed = nameText.trim()
     val hasSuffixViolation = isProjectRoot && trimmed.isNotEmpty() && trimmed.contains('.')
-    val immediateError = remember(trimmed, existingNames) {
-        if (trimmed.isEmpty()) {
-            null
-        } else {
-            val baseErr = FileRules.validateSingleEntryName(trimmed)
-            when {
-                baseErr != null -> baseErr
-                trimmed in existingNames -> "名称已存在"
-                else -> null
-            }
-        }
-    }
+    val immediateError = if (trimmed.isEmpty()) null else FileRules.validateSingleEntryName(trimmed)
     val errorMsg = immediateError ?: if (attemptedSubmit && hasSuffixViolation) "名称不能含点号" else null
     val canConfirm = trimmed.isNotEmpty() && immediateError == null && !(attemptedSubmit && hasSuffixViolation)
 
@@ -1427,19 +1405,19 @@ fun ArchiveDialog(
     extract: Boolean,
     requiresDirectoryChoice: Boolean,
     existingNames: Set<String>,
+    shared: Boolean,
     onCurrent: (String) -> Unit,
     onChooseDirectory: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(FileRules.defaultArchiveName(nodes)) }
-    val base = name.trim()
+    val base = if (extract) name else name.trim()
     val output = if (extract || base.endsWith(".zip", true)) base else "$base.zip"
-    val error = FileRules.validateSingleEntryName(base)
-    val currentError = when {
-        requiresDirectoryChoice -> "请选择其他目录"
-        output in existingNames -> "名称已存在"
-        else -> null
+    val currentName = remember(existingNames, output, shared) {
+        EntryNames(existingNames, shared).reserve(output, extract)
     }
+    val error = FileRules.validateSingleEntryName(base)
+    val currentError = if (requiresDirectoryChoice) "请选择其他目录" else null
     val keyboard = LocalSoftwareKeyboardController.current
     AdaptiveBottomSheet(
         onDismiss = onDismiss,
@@ -1451,23 +1429,35 @@ fun ArchiveDialog(
             trailingText = if (extract) nodes.single().name else "已选 ${nodes.size} 项",
         )
         Spacer(Modifier.height(14.dp))
-        Row(
-            Modifier.fillMaxWidth().height(UnifiedSheetTokens.InputHeight)
-                .clip(UnifiedSheetTokens.InputShape)
-                .background(AppColors.Surface)
-                .border(1.dp, AppColors.Primary, UnifiedSheetTokens.InputShape)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                value = name, onValueChange = { name = it }, singleLine = true,
-                modifier = Modifier.weight(1f),
-                textStyle = TextStyle(color = AppColors.OnSurface, fontSize = 15.sp),
-                cursorBrush = SolidColor(AppColors.Primary),
+        if (extract) {
+            Text(
+                text = currentName,
+                modifier = Modifier.fillMaxWidth(),
+                color = AppColors.OnSurface,
+                fontSize = 15.sp,
             )
-            if (!extract && !base.endsWith(".zip", true)) {
-                Text(".zip", color = AppColors.OnSurfaceVariant)
+        } else {
+            Row(
+                Modifier.fillMaxWidth().height(UnifiedSheetTokens.InputHeight)
+                    .clip(UnifiedSheetTokens.InputShape)
+                    .background(AppColors.Surface)
+                    .border(1.dp, AppColors.Primary, UnifiedSheetTokens.InputShape)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicTextField(
+                    value = name, onValueChange = { name = it }, singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    textStyle = TextStyle(color = AppColors.OnSurface, fontSize = 15.sp),
+                    cursorBrush = SolidColor(AppColors.Primary),
+                )
+                if (!base.endsWith(".zip", true)) {
+                    Text(".zip", color = AppColors.OnSurfaceVariant)
+                }
             }
+        }
+        if (!extract && error == null && currentError == null && currentName != output) {
+            Text(currentName, Modifier.padding(top = 8.dp), color = AppColors.OnSurfaceVariant, fontSize = 12.sp)
         }
         (error ?: currentError)?.let {
             Text(it, Modifier.padding(top = 8.dp), color = UnifiedSheetTokens.DangerAccent, fontSize = 12.sp)

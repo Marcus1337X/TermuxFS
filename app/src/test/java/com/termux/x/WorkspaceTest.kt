@@ -251,25 +251,40 @@ class WorkspaceTest {
         assertEquals(FileToolSection.Project, FileRules.addStart(FileToolSection.Project))
     }
 
+    @Test fun conflictsKeepExtensionsAndReserveNamesAcrossTheBatch() {
+        val names = EntryNames(listOf("X.txt", "X（2）.txt", "X", "docs.v1", "app.tar.gz", ".env"))
+        assertEquals("X（1）.txt", names.reserve("X.txt", false))
+        assertEquals("X（3）.txt", names.reserve("X.txt", false))
+        assertEquals("X（4）.txt", names.reserve("X（1）.txt", false))
+        assertEquals("X.md", names.reserve("X.md", false))
+        assertEquals("X（1）", names.reserve("X", true))
+        assertEquals("X（2）", names.reserve("X", true))
+        assertEquals("docs.v1（1）", names.reserve("docs.v1", true))
+        assertEquals("app（1）.tar.gz", names.reserve("app.tar.gz", false))
+        assertEquals(".env（1）", names.reserve(".env", false))
+        assertEquals("x.txt", names.reserve("x.txt", false))
+        val shared = EntryNames(listOf("X.txt"), shared = true)
+        assertEquals("x（1）.TXT", shared.reserve("x.TXT", false))
+    }
+
     @Test fun addValidatesTheWholeSelectionBeforeCopying() {
         val phone = FileRules.toHomeSegments(FileToolSection.SystemStorage, emptyList())
         val source = phone + "Downloads"
         val note = listOf("work", "readme.md")
         val target = projectsRoot + "app"
-        assertNull(FileRules.additionError(setOf(source, note), target, emptyList(), false))
-        assertNull(FileRules.additionError(setOf(source, note), target, emptyList(), true))
-        assertNotNull(FileRules.additionError(setOf(source, source + "file"), target, emptyList(), false))
-        assertNotNull(FileRules.additionError(setOf(source), phone + listOf("downloads", "src"), emptyList(), false))
-        assertNotNull(FileRules.additionError(setOf(source + "readme.md", note), target, emptyList(), false))
-        assertNotNull(FileRules.additionError(setOf(note), phone, listOf("README.md"), false))
-        assertNotNull(FileRules.additionError(setOf(target), emptyList(), emptyList(), true))
-        assertNull(FileRules.additionError(setOf(target), emptyList(), emptyList(), false))
+        assertNull(FileRules.additionError(setOf(source, note), target, false))
+        assertNull(FileRules.additionError(setOf(source, note), target, true))
+        assertNotNull(FileRules.additionError(setOf(source, source + "file"), target, false))
+        assertNotNull(FileRules.additionError(setOf(source), phone + listOf("downloads", "src"), false))
+        assertNull(FileRules.additionError(setOf(source + "readme.md", note), target, false))
+        assertNotNull(FileRules.additionError(setOf(target), emptyList(), true))
+        assertNull(FileRules.additionError(setOf(target), emptyList(), false))
     }
 
     @Test fun transferProtectsProjectRootAndDescendants() {
         for (dest in listOf(projectsRoot, listOf("b", "src"))) {
             assertNotNull(FileRules.validateTransferTargetEntries(DirectoryPickerPurpose.Move,
-                emptyList(), emptyList(), listOf(folder), dest))
+                emptyList(), listOf(folder), dest))
         }
     }
 }
