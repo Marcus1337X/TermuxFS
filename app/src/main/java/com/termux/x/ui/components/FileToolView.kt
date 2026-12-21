@@ -1279,8 +1279,8 @@ fun CreateFileEntryModal(
     var nameText by remember { mutableStateOf("") }
     var attemptedSubmit by remember { mutableStateOf(false) }
 
-    val trimmedName = nameText.trim()
     val isFileMode = selectedType == FileEntryType.File
+    val trimmedName = if (isFileMode) FileRules.normalizeNewFileName(nameText.trim()) else nameText.trim()
     val isProjectMode = selectedType == FileEntryType.ProjectFolder
     val suffixViolationMsg = when {
         trimmedName.isEmpty() -> null

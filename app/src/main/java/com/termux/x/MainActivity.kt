@@ -498,6 +498,9 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             TargetDirectoryPickerSheet(
                 purpose, if (archive) archiveOutput else null, revision,
                 { withContext(Dispatchers.IO) { storage.list(it) } }, section, editing, systemRoot, ::system, destination ?: source, targets,
+                isTypeScript = { file ->
+                    withContext(Dispatchers.IO) { !storage.binaryInput(file).use(::isTransportStream) }
+                },
                 onAdd = { paths, removeOriginals ->
                     val dest = checkNotNull(destination)
                     check(path == dest) { "目标目录已更改" }

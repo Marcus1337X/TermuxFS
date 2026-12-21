@@ -77,6 +77,21 @@ data class EditorSearchOptions(
 )
 
 object CodeLanguageDetector {
+    private val textExtensions = setOf(
+        "txt", "text", "log", "csv", "tsv", "rst", "adoc", "mdx", "tex", "srt", "vtt",
+        "yaml", "yml", "toml", "ini", "cfg", "config", "properties", "jsonl", "json5", "ndjson",
+        "sql", "graphql", "xhtml", "vue", "svelte", "sass", "lua", "rb", "php", "pl", "r",
+        "cs", "cxx", "hxx", "m", "mm", "scala", "groovy", "smali", "aidl", "cmake", "mk",
+        "bat", "cmd", "ps1", "bashrc", "zshrc", "profile", "gitignore", "gitattributes",
+        "editorconfig", "dockerignore", "diff", "patch", "pro", "proto", "lock",
+    )
+    private val textNames = setOf("readme", "license", "makefile", "dockerfile", "gradlew", "changelog")
+
+    fun isTextFile(name: String): Boolean =
+        detect(name) != CodeLanguage.Plain ||
+            name.substringAfterLast('.', "").lowercase(Locale.ROOT) in textExtensions ||
+            name.lowercase(Locale.ROOT) in textNames
+
     fun detect(fileName: String): CodeLanguage {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         return when (ext) {

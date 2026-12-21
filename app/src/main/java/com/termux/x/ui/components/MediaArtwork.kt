@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,11 +54,10 @@ internal fun MediaArtwork(entry: MediaEntry, modifier: Modifier, grid: Boolean =
             value = loader.load(entry.path, entry.size, entry.modified, entry.type)
         }
         val result = thumbnail
-        val video = entry.type == FileTypeFilter.Video
         Box(modifier.clip(shape).background(colors.surfaceContainerHighest)
             .border(0.75.dp, colors.onSurface.copy(alpha = 0.1f), shape), contentAlignment = Alignment.Center) {
             if (result == null) {
-                Icon(if (video) Icons.Outlined.Movie else Icons.Outlined.Image, null, Modifier.size(24.dp), colors.onSurfaceVariant)
+                EntryArtwork(iconSize = if (grid) 46.dp else 32.dp, name = entry.path.last())
             } else {
                 Image(result.bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 if (result.video) {

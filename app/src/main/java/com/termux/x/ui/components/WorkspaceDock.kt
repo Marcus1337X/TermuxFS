@@ -3,6 +3,7 @@ package com.termux.x.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -252,21 +253,27 @@ private fun CreateMenu(modifier: Modifier, onAdd: () -> Unit, onCreate: () -> Un
     Box(modifier) {
         CreateAction({ expanded = true }, Modifier.fillMaxSize())
         if (expanded) {
-            val offset = with(LocalDensity.current) { (-58).dp.roundToPx() }
+            val height = 48.dp
+            val shape = RoundedCornerShape(14.dp)
+            val offset = with(LocalDensity.current) { -(height + 8.dp).roundToPx() }
             Popup(
                 alignment = Alignment.TopEnd,
                 offset = IntOffset(0, offset),
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true),
             ) {
-                Row(Modifier.width(196.dp).height(50.dp).tactileSurface(RoundedCornerShape(8.dp), elevation = 3.dp).dockSurface()) {
+                Row(
+                    Modifier.width(156.dp).height(height)
+                        .tactileSurface(shape, Palette.SurfaceContainerHigh, elevation = 3.dp)
+                        .border(1.dp, Palette.DockOutline, shape),
+                ) {
                     val item = Modifier.weight(1f).fillMaxHeight()
-                    Box(item.clickable(role = Role.Button) { expanded = false; onAdd() }, contentAlignment = Alignment.Center) {
-                        Text("添加", color = Palette.OnSurface, fontSize = 15.sp)
+                    Box(item.clickable(role = Role.Button) { expanded = false; onCreate() }, contentAlignment = Alignment.Center) {
+                        Text("新建", color = Palette.OnSurface, fontSize = 14.sp)
                     }
                     DockDivider()
-                    Box(item.clickable(role = Role.Button) { expanded = false; onCreate() }, contentAlignment = Alignment.Center) {
-                        Text("新建", color = Palette.OnSurface, fontSize = 15.sp)
+                    Box(item.clickable(role = Role.Button) { expanded = false; onAdd() }, contentAlignment = Alignment.Center) {
+                        Text("添加", color = Palette.OnSurface, fontSize = 14.sp)
                     }
                 }
             }

@@ -26,11 +26,6 @@ fun ProjectFolderIcon(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun FileDocumentIcon(color: Color, modifier: Modifier = Modifier) {
-    Icon(Icons.Outlined.Description, null, modifier, tint = color)
-}
-
-@Composable
 fun SystemStorageIcon(color: Color, modifier: Modifier = Modifier) {
     Icon(Icons.Outlined.Smartphone, null, modifier, tint = color)
 }

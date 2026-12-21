@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -101,9 +102,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.termux.x.Storage
+import com.termux.x.ui.editor.CodeLanguageDetector
 import com.termux.x.ui.model.DirectoryPickerPurpose
 import com.termux.x.ui.model.FileEntryType
-import com.termux.x.ui.model.FileTypeFilter
 import com.termux.x.ui.model.FileNode
 import com.termux.x.visibleEntries
 import com.termux.x.editorDisplayPath
@@ -424,13 +426,8 @@ internal fun FilePropertiesSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     val media = node.mediaEntry(parent)
-                    if (media != null) MediaArtwork(media, Modifier.fillMaxSize()) else when (node.type) {
-                        FileEntryType.Folder -> FileFolderIcon(AppColors.Primary, Modifier.size(24.dp))
-                        FileEntryType.ProjectFolder -> ProjectFolderIcon(AppColors.Tertiary, Modifier.size(24.dp))
-                        FileEntryType.File -> if (FileTypeFilter.isAppPackage(node.name) || FileTypeFilter.isArchiveFileName(node.name)) {
-                            EntryArtwork(iconSize = 32.dp, name = node.name)
-                        } else FileDocumentIcon(AppColors.Primary, Modifier.size(24.dp))
-                    }
+                    if (media != null) MediaArtwork(media, Modifier.fillMaxSize())
+                    else EntryArtwork(node.type, 32.dp, node.name)
                 }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -688,13 +685,15 @@ fun TargetDirectoryPickerSheet(
     onCreateFolderAt: suspend (targetSegments: List<String>, folderName: String) -> Unit,
     onConfirmTarget: (targetSegments: List<String>) -> Unit,
     onAdd: suspend (Set<List<String>>, Boolean) -> Unit,
+    isTypeScript: suspend (List<String>) -> Boolean,
     onRequestShowImeWindowMode: () -> Unit,
     onLockImeHidden: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val adding = purpose == DirectoryPickerPurpose.Add
     val start = if (adding) FileRules.addStart(initialSection) else initialSection
-    val initialRoot = if (fromEditor) listOf("\u0000picker")
+    val storageMenu = fromEditor || start == FileToolSection.Project
+    val initialRoot = if (storageMenu) listOf("\u0000picker")
         else FileRules.toHomeSegments(start, emptyList())
     var currentSegments by rememberSaveable(initialRoot) { mutableStateOf(initialRoot) }
     val session = rememberSaveable { UUID.randomUUID().toString() }
@@ -717,10 +716,11 @@ fun TargetDirectoryPickerSheet(
     fun toggle(path: List<String>) {
         chosen = chosen.toMutableSet().apply { if (!add(path)) remove(path) }
     }
-    val section = FileRules.sectionOf(currentSegments)
+    val locationsOnly = storageMenu && currentSegments == initialRoot
+    val section = if (locationsOnly) initialSection else FileRules.sectionOf(currentSegments)
     val storageRoot = remember(section) { FileRules.toHomeSegments(section, emptyList()) }
-    val editing = fromEditor && currentSegments == initialRoot
-    val inSubDirectory = !editing && currentSegments != storageRoot
+    val addingProject = adding && FileRules.isProjectStorageRoot(sourceParentSegments)
+    val inSubDirectory = !locationsOnly && currentSegments != storageRoot
     val parentSegments = when {
         inSubDirectory -> currentSegments.dropLast(1)
         currentSegments != initialRoot -> initialRoot
@@ -824,10 +824,10 @@ fun TargetDirectoryPickerSheet(
         }
     }
 
-    var listing by remember(currentSegments, filesRevision) { mutableStateOf<Result<List<FileNode>>?>(null) }
-    LaunchedEffect(currentSegments, filesRevision) {
+    var listing by remember(currentSegments, filesRevision, locationsOnly) { mutableStateOf<Result<List<FileNode>>?>(null) }
+    LaunchedEffect(currentSegments, filesRevision, locationsOnly) {
         listing = try {
-            Result.success(if (editing) emptyList() else loadDirectory(currentSegments))
+            Result.success(if (locationsOnly) emptyList() else loadDirectory(currentSegments))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -838,7 +838,7 @@ fun TargetDirectoryPickerSheet(
     val allEntriesInCurrent = listing?.getOrNull().orEmpty()
     val loadError = listing?.exceptionOrNull()?.let { it.message ?: "无法读取目录" }
 
-    val foldersOnly = !adding || FileRules.isProjectStorageRoot(sourceParentSegments)
+    val foldersOnly = !adding || addingProject
     val targetPath = remember(fromEditor, sourceParentSegments) {
         if (fromEditor) editorDisplayPath else FileRules.toDisplayPath(sourceParentSegments)
     }
@@ -846,8 +846,10 @@ fun TargetDirectoryPickerSheet(
         val entries = visibleEntries(currentSegments, allEntriesInCurrent)
         if (foldersOnly) entries.filter { it.isDirectory } else entries.sortedByDescending { it.isDirectory }
     }
-    val displayPath = remember(currentSegments) {
-        if (editing) editorDisplayPath else FileRules.toDisplayPath(currentSegments)
+    val displayPath = when {
+        !locationsOnly -> FileRules.toDisplayPath(currentSegments)
+        fromEditor -> editorDisplayPath
+        else -> "选择存储位置"
     }
     val pinnedLocations = FileRules.pinnedLocations(
         start, fromEditor, systemRoot, atStart = currentSegments == initialRoot,
@@ -875,7 +877,7 @@ fun TargetDirectoryPickerSheet(
         )
     }
     val canConfirm = validationError == null && !isExecuting && !isClosing &&
-        (if (adding) chosen.isNotEmpty() else !editing && !isLoadingCurrent)
+        (if (adding) chosen.isNotEmpty() else !locationsOnly && !isLoadingCurrent)
 
     val actionHeaderRight = when (purpose) {
         DirectoryPickerPurpose.Add -> "已选 ${chosen.size} 项"
@@ -1013,11 +1015,7 @@ fun TargetDirectoryPickerSheet(
                                     tintColor = accent,
                                     size = 38.dp,
                                 ) {
-                                    when (location) {
-                                        FileToolSection.Project -> ProjectFolderIcon(accent, Modifier.size(23.dp))
-                                        FileToolSection.Directory -> HomeHouseIcon(accent, Modifier.size(23.dp))
-                                        FileToolSection.SystemStorage -> SystemStorageIcon(accent, Modifier.size(23.dp))
-                                    }
+                                    StorageArtwork(location, 30.dp)
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
@@ -1044,7 +1042,25 @@ fun TargetDirectoryPickerSheet(
                             key = { "entry-${it.id}" },
                         ) { dirNode ->
                             val itemPath = currentSegments + dirNode.name
-                            val selectable = adding && (!fromEditor || !dirNode.isDirectory)
+                            val selectable = adding && when {
+                                fromEditor -> when {
+                                    dirNode.isDirectory || dirNode.sizeBytes > Storage.TEXT_LIMIT -> false
+                                    dirNode.name.endsWith(".ts", true) -> produceState(false, itemPath, dirNode.modifiedAtMs) {
+                                        try {
+                                            value = isTypeScript(itemPath)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            folderMessage = "无法读取 ${dirNode.name}"
+                                            folderMessageVersion++
+                                        }
+                                    }.value
+                                    else -> CodeLanguageDetector.isTextFile(dirNode.name)
+                                }
+                                initialSection == FileToolSection.Project -> dirNode.type != FileEntryType.ProjectFolder
+                                else -> true
+                            }
+                            val actionable = dirNode.isDirectory || selectable
                             val checked = itemPath in chosen
                             val dirBadgeTint = if (dirNode.type == FileEntryType.ProjectFolder) {
                                 AppColors.Tertiary
@@ -1059,7 +1075,7 @@ fun TargetDirectoryPickerSheet(
                                     .background(AppColors.SurfaceContainerHigh.copy(alpha = 0.55f))
                                     .border(0.85.dp, UnifiedSheetTokens.SubtleBorder, UnifiedSheetTokens.CardShape)
                                     .graphicsLayer { alpha = if (isExecuting) 0.38f else 1f }
-                                    .clickable(enabled = !isExecuting) {
+                                    .clickable(enabled = !isExecuting && actionable) {
                                         if (dirNode.isDirectory) currentSegments = itemPath else toggle(itemPath)
                                     }
                                     .padding(start = 14.dp, end = if (selectable) 0.dp else 14.dp),
@@ -1069,19 +1085,7 @@ fun TargetDirectoryPickerSheet(
                                     tintColor = dirBadgeTint,
                                     size = 38.dp,
                                 ) {
-                                    if (!dirNode.isDirectory) {
-                                        EntryArtwork(iconSize = 30.dp, name = dirNode.name)
-                                    } else if (dirNode.type == FileEntryType.ProjectFolder) {
-                                        ProjectFolderIcon(
-                                            color = AppColors.Tertiary,
-                                            modifier = Modifier.size(23.dp),
-                                        )
-                                    } else {
-                                        FileFolderIcon(
-                                            color = AppColors.Primary,
-                                            modifier = Modifier.size(23.dp),
-                                        )
-                                    }
+                                    EntryArtwork(dirNode.type, 30.dp, dirNode.name)
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
@@ -1107,7 +1111,7 @@ fun TargetDirectoryPickerSheet(
                                     ) {
                                         SelectionCircleIndicator(checked, AppColors.Primary, AppColors.OnSurfaceVariant, Modifier.size(22.dp))
                                     }
-                                } else {
+                                } else if (dirNode.isDirectory) {
                                     ChevronRightSmallIcon(AppColors.OnSurfaceVariant, Modifier.size(14.dp))
                                 }
                             }
@@ -1124,7 +1128,7 @@ fun TargetDirectoryPickerSheet(
                     adding && loadError != null -> DockHint(loadError, UnifiedSheetTokens.DangerAccent)
                     adding && isLoadingCurrent -> DockHint("读取中…")
                     adding -> DockHint("添加至 $targetPath")
-                    editing -> DockHint("请选择存储位置")
+                    locationsOnly -> DockHint("请选择存储位置")
                     isLoadingCurrent -> DockHint("读取中…")
                     validationError != null -> DockHint(validationError, UnifiedSheetTokens.DangerAccent)
                     else -> DockHint("子目录 ${pickerEntries.size} 个")
@@ -1133,7 +1137,7 @@ fun TargetDirectoryPickerSheet(
                 PickerActions(
                     canReturnRoot = !isExecuting && inSubDirectory,
                     canReturnUp = !isExecuting && parentSegments != null,
-                    canCreate = !editing && !isExecuting && !isLoadingCurrent && loadError == null,
+                    canCreate = !locationsOnly && !isExecuting && !isLoadingCurrent && loadError == null,
                     onRoot = { currentSegments = storageRoot },
                     onUp = { if (parentSegments != null) currentSegments = parentSegments },
                     onCreate = { showNewFolderDialog = true },

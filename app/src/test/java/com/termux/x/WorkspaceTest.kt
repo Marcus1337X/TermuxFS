@@ -3,6 +3,7 @@ package com.termux.x
 import com.termux.x.ui.components.WorkspaceSearch
 import com.termux.x.ui.components.compactPropertyPath
 import com.termux.x.ui.components.restoredRow
+import com.termux.x.ui.editor.CodeLanguageDetector
 import com.termux.x.ui.model.*
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -14,6 +15,14 @@ import org.junit.Test
 class WorkspaceTest {
     private val file = FileNode("a", "a.txt", FileEntryType.File)
     private val folder = FileNode("b", "b", FileEntryType.Folder)
+
+    @Test fun newFilesLowercaseOnlyTheFinalExtension() {
+        assertEquals("MyNote.md", FileRules.normalizeNewFileName("MyNote.MD"))
+        assertEquals("App.Debug.apk", FileRules.normalizeNewFileName("App.Debug.ApK"))
+        assertEquals(".Config.json", FileRules.normalizeNewFileName(".Config.JsOn"))
+        assertEquals(".ENV", FileRules.normalizeNewFileName(".ENV"))
+        assertEquals("README", FileRules.normalizeNewFileName("README"))
+    }
 
     @Test fun listRestorationTracksTheItemAfterReorderingAndClampsMissingRows() {
         assertEquals(17, restoredRow(index = 4, item = 17, size = 30, columns = 1))
@@ -214,15 +223,25 @@ class WorkspaceTest {
         val home = FileToolSection.Directory
         val phone = FileToolSection.SystemStorage
         val projects = FileToolSection.Project
-        assertEquals(listOf(phone, projects), FileRules.pinnedLocations(home, false, false, true))
-        assertEquals(listOf(home, projects), FileRules.pinnedLocations(phone, false, true, true))
+        assertEquals(listOf(projects, phone), FileRules.pinnedLocations(home, false, false, true))
+        assertEquals(listOf(projects, home), FileRules.pinnedLocations(phone, false, true, true))
         assertTrue(FileRules.pinnedLocations(home, false, false, atStart = false).isEmpty())
         assertTrue(FileRules.pinnedLocations(phone, false, true, atStart = false).isEmpty())
         for (systemRoot in listOf(false, true)) {
-            val order = if (systemRoot) listOf(home, phone) else listOf(phone, home)
+            val order = if (systemRoot) listOf(projects, home, phone) else listOf(projects, phone, home)
             assertEquals(order, FileRules.pinnedLocations(projects, false, systemRoot, true))
-            assertEquals(order + projects, FileRules.pinnedLocations(home, true, systemRoot, true))
+            assertEquals(order, FileRules.pinnedLocations(home, true, systemRoot, true))
+            assertTrue(FileRules.pinnedLocations(home, true, systemRoot, false).isEmpty())
             assertTrue(FileRules.pinnedLocations(projects, false, systemRoot, false).isEmpty())
+        }
+    }
+
+    @Test fun editorImportsRecognizeTextNamesAndRejectBinaryExtensions() {
+        for (name in listOf("笔记.TXT", "index.HTML", "build.gradle.kts", "README", ".env", ".gitignore", "data.yaml", "a.md")) {
+            assertTrue(name, CodeLanguageDetector.isTextFile(name))
+        }
+        for (name in listOf("a.apk", "a.zip", "x.pdf", "a.docx", "a.md.png", "a.mp4", "a.bin", "a.unknown")) {
+            assertFalse(name, CodeLanguageDetector.isTextFile(name))
         }
     }
 

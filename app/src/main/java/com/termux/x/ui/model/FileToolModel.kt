@@ -439,10 +439,9 @@ object FileRules {
         val phone = FileToolSection.SystemStorage
         val projects = FileToolSection.Project
         if (editing || section == projects) {
-            val roots = if (systemRoot) listOf(home, phone) else listOf(phone, home)
-            return if (editing) roots + projects else roots
+            return if (systemRoot) listOf(projects, home, phone) else listOf(projects, phone, home)
         }
-        return if (section == home) listOf(phone, projects) else listOf(home, projects)
+        return listOf(projects, if (section == home) phone else home)
     }
 
     fun sectionOf(segments: List<String>): FileToolSection = when (segments.firstOrNull()) {
@@ -584,6 +583,12 @@ object FileRules {
         if (raw == "." || raw == "..") return "名称不能为 . 或 .."
         if (raw.any { it == '/' || it == '\\' || it == '\u0000' }) return "名称含无效字符"
         return null
+    }
+
+    fun normalizeNewFileName(name: String): String {
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0) return name
+        return name.substring(0, dot + 1) + name.substring(dot + 1).lowercase()
     }
 
     fun hasValidFileExtension(raw: String): Boolean {

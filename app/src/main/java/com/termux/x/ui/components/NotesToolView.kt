@@ -1404,7 +1404,7 @@ fun CreateNoteSheet(
 ) {
     var nameText by remember { mutableStateOf("") }
     val trimmed = nameText.trim()
-    val fileName = if (FileRules.hasValidFileExtension(trimmed)) trimmed else "$trimmed.txt"
+    val fileName = if (FileRules.hasValidFileExtension(trimmed)) FileRules.normalizeNewFileName(trimmed) else "$trimmed.txt"
     val errorMsg = if (trimmed.isEmpty()) null else {
         FileRules.validateSingleEntryName(trimmed) ?: if (fileName in existingNames) "名称已存在" else null
     }

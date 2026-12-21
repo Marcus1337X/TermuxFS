@@ -9,6 +9,7 @@ import android.provider.DocumentsContract.Document
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructStat
+import com.termux.x.ui.editor.CodeLanguageDetector
 import com.termux.x.ui.model.FileEntryType
 import com.termux.x.ui.model.FileNode
 import com.termux.x.ui.model.FileRules
@@ -22,7 +23,7 @@ import java.util.Properties
 
 class Storage(context: Context, private val home: Uri?) {
     companion object {
-        private const val LIMIT = 4 * 1024 * 1024
+        internal const val TEXT_LIMIT = 4 * 1024 * 1024
         private const val ROOT = "/data/data/com.termux/files/home"
 
         fun isHome(uri: Uri): Boolean =
@@ -170,7 +171,7 @@ class Storage(context: Context, private val home: Uri?) {
     private fun bytes(descriptor: ParcelFileDescriptor): ByteArray {
         val stat = Os.fstat(descriptor.fileDescriptor)
         check(OsConstants.S_ISREG(stat.st_mode)) { "不是普通文件" }
-        check(stat.st_size in 0L..LIMIT.toLong()) { "仅支持编辑 4 MiB 以内的文件" }
+        check(stat.st_size in 0L..TEXT_LIMIT.toLong()) { "仅支持编辑 4 MiB 以内的文件" }
         val buffer = ByteArray(stat.st_size.toInt())
         val input = FileInputStream(descriptor.fileDescriptor)
         var offset = 0
@@ -191,7 +192,7 @@ class Storage(context: Context, private val home: Uri?) {
 
     fun write(path: List<String>, text: String) {
         val data = text.toByteArray()
-        check(data.size <= LIMIT) { "仅支持编辑 4 MiB 以内的文件" }
+        check(data.size <= TEXT_LIMIT) { "仅支持编辑 4 MiB 以内的文件" }
         access(path, write = true) {
             val previous = bytes(it)
             val output = FileOutputStream(it.fileDescriptor)
@@ -268,7 +269,10 @@ class Storage(context: Context, private val home: Uri?) {
             paths.map { path ->
                 val node = available[path.last()] ?: error("${path.last()} 不存在")
                 check(destination != projectsRoot || node.isDirectory) { "项目仅可添加目录" }
-                check(destination != notesRoot || !node.isDirectory) { "编辑仅可添加文件" }
+                if (destination == notesRoot) {
+                    check(!node.isDirectory && CodeLanguageDetector.isTextFile(node.name)) { "仅可添加文本文件" }
+                    read(path)
+                }
                 CopySource(path, destination + node.name, node.isDirectory)
             }
         }
