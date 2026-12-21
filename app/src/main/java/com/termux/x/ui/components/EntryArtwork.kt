@@ -182,12 +182,15 @@ private fun ExtensionArtwork(extension: String, iconSize: Dp) {
             color = android.graphics.Color.WHITE
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
-            textSize = size.width * 0.25f
+            textSize = size.width * minOf(16f, 51f / label.length) / 64f
             textSize *= minOf(1f, size.width * 0.56f / measureText(label))
         }
         onDrawWithContent {
             drawContent()
-            drawContext.canvas.nativeCanvas.drawText(label, center.x, size.height * 0.54f - (paint.ascent() + paint.descent()) / 2, paint)
+            drawContext.canvas.nativeCanvas.drawText(
+                label, size.width * 26f / 64f,
+                size.height * (40.5f + minOf(5.6f, 18f / label.length)) / 64f, paint,
+            )
         }
     }
     Image(painterResource(background), null, modifier)
