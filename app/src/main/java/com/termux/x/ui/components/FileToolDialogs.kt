@@ -95,6 +95,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Velocity
@@ -1413,9 +1414,6 @@ fun ArchiveDialog(
     var name by remember { mutableStateOf(FileRules.defaultArchiveName(nodes)) }
     val base = if (extract) name else name.trim()
     val output = if (extract || base.endsWith(".zip", true)) base else "$base.zip"
-    val currentName = remember(existingNames, output, shared) {
-        EntryNames(existingNames, shared).reserve(output, extract)
-    }
     val error = FileRules.validateSingleEntryName(base)
     val currentError = if (requiresDirectoryChoice) "请选择其他目录" else null
     val keyboard = LocalSoftwareKeyboardController.current
@@ -1426,12 +1424,13 @@ fun ArchiveDialog(
     ) { close ->
         SheetTitleHeader(
             title = if (extract) "解压" else "压缩",
-            trailingText = if (extract) nodes.single().name else "已选 ${nodes.size} 项",
+            trailingText = if (extract) null else "已选 ${nodes.size} 项",
         )
         Spacer(Modifier.height(14.dp))
         if (extract) {
             Text(
-                text = currentName,
+                text = nodes.single().name,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
                 color = AppColors.OnSurface,
                 fontSize = 15.sp,
@@ -1455,9 +1454,12 @@ fun ArchiveDialog(
                     Text(".zip", color = AppColors.OnSurfaceVariant)
                 }
             }
-        }
-        if (!extract && error == null && currentError == null && currentName != output) {
-            Text(currentName, Modifier.padding(top = 8.dp), color = AppColors.OnSurfaceVariant, fontSize = 12.sp)
+            val currentName = remember(existingNames, output, shared) {
+                EntryNames(existingNames, shared).reserve(output, false)
+            }
+            if (error == null && currentError == null && currentName != output) {
+                Text(currentName, Modifier.padding(top = 8.dp), color = AppColors.OnSurfaceVariant, fontSize = 12.sp)
+            }
         }
         (error ?: currentError)?.let {
             Text(it, Modifier.padding(top = 8.dp), color = UnifiedSheetTokens.DangerAccent, fontSize = 12.sp)

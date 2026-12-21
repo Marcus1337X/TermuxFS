@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -211,7 +212,7 @@ internal fun NotesToolScreen(
 
     fun openNote(note: NoteItem) {
         val gallery = if (note.mediaEntry() == null) emptyList() else displayedNotes.mapNotNull { it.mediaEntry() }
-        onOpenNote(com.termux.x.notesRoot + note.name, gallery)
+        onOpenNote(com.termux.x.notePath(note.id), gallery)
     }
 
     val groupNameMap = remember(storeState.groups) {
@@ -480,7 +481,6 @@ internal fun NotesToolScreen(
                                     }
                                 }
                             }
-                            groupLabel(note)?.let { NoteGroupLabel(it) }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -520,7 +520,7 @@ internal fun NotesToolScreen(
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
-
+                        groupLabel(note)?.let { NoteGroupLabel(it, Modifier.widthIn(max = 80.dp)) }
                         if (isSelectionMode) {
                             NoteSelectionCircle(selected = isSelected)
                         } else {
@@ -540,7 +540,7 @@ internal fun NotesToolScreen(
                 ) {
                     items(
                         items = rows,
-                        key = { row -> row.joinToString("_") { it.id } },
+                        key = { row -> row.joinToString("\u0000") { it.id } },
                     ) { rowNotes ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -590,6 +590,11 @@ internal fun NotesToolScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
                                             EntryArtwork(name = note.name)
+                                            groupLabel(note)?.let {
+                                                Box(Modifier.weight(1f).padding(start = 4.dp), contentAlignment = Alignment.CenterEnd) {
+                                                    NoteGroupLabel(it)
+                                                }
+                                            }
                                             if (isSelectionMode) {
                                                 NoteSelectionCircle(selected = isSelected)
                                             } else {
@@ -617,7 +622,6 @@ internal fun NotesToolScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            groupLabel(note)?.let { NoteGroupLabel(it) }
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -718,9 +722,9 @@ private fun NotesSelectionBottomPanel(
 
 @Composable
 private fun NoteSelectionCircle(selected: Boolean) {
-    SelectionCircleIndicator(
-        selected, AppColors.Primary, AppColors.OnSurfaceVariant, Modifier.size(22.dp),
-    )
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        SelectionCircleIndicator(selected, AppColors.Primary, AppColors.OnSurfaceVariant, Modifier.size(22.dp))
+    }
 }
 
 @Composable
@@ -1027,7 +1031,6 @@ fun NotesGroupManagerSheet(
                     onConfirm = {
                         onDeleteGroup(targetDeleteGroup.id, false)
                         deletingGroup = null
-                        showToast("已删除分组")
                     },
                 )
             }
@@ -1653,13 +1656,16 @@ internal fun CloseCrossIcon(
 }
 
 @Composable
-internal fun NoteGroupLabel(label: String) {
+internal fun NoteGroupLabel(label: String, modifier: Modifier = Modifier) {
     Text(
         text = label,
-        lineHeight = 16.sp,
-        color = AppColors.Primary,
+        modifier = modifier
+            .border(0.8.dp, AppColors.OnSurfaceVariant.copy(alpha = 0.32f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        lineHeight = 14.sp,
+        color = AppColors.OnSurfaceVariant,
         fontFamily = AppColors.UiFontFamily,
-        fontSize = 12.sp,
+        fontSize = 11.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )

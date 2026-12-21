@@ -286,22 +286,32 @@ class Storage(context: Context, private val home: Uri?) {
         copyOrMove(path, target, move, node.isDirectory)
     }
 
-    internal data class Addition(val names: List<String>, val warning: String?)
+    internal fun moveNote(id: String, target: List<String>) {
+        copyOrMove(notePath(id), target, true, false)
+    }
 
-    internal fun add(sources: Set<List<String>>, destination: List<String>, move: Boolean): Addition {
+    internal data class Addition(val ids: List<String>, val warning: String?)
+
+    internal fun add(
+        sources: Set<List<String>>,
+        destination: List<String>,
+        move: Boolean,
+        noteDestination: NoteFiles.Destinations? = null,
+    ): Addition {
         require(sources.isNotEmpty()) { "请选择文件或目录" }
         FileRules.additionError(sources, destination, move)?.let { error(it) }
-        val names = namesAt(destination)
+        val names = if (noteDestination == null) namesAt(destination) else null
         val nodes = sources.groupBy { it.dropLast(1) }.flatMap { (parent, paths) ->
             val available = visibleEntries(parent, list(parent)).associateBy { it.name }
             paths.map { path ->
                 val node = available[path.last()] ?: error("${path.last()} 不存在")
                 check(destination != projectsRoot || node.isDirectory) { "项目仅可添加目录" }
-                if (destination == notesRoot) {
+                val target = if (destination == notesRoot) {
                     check(!node.isDirectory && CodeLanguageDetector.isTextFile(node.name)) { "仅可添加文本文件" }
                     readText(path, "仅可添加文本文件")
-                }
-                CopySource(path, destination + names.reserve(node.name, node.isDirectory), node.isDirectory)
+                    checkNotNull(noteDestination).reserve(node.name)
+                } else destination + checkNotNull(names).reserve(node.name, node.isDirectory)
+                CopySource(path, target, node.isDirectory)
             }
         }
         val warning = try {
@@ -310,7 +320,7 @@ class Storage(context: Context, private val home: Uri?) {
         } catch (e: OriginalRemovalException) {
             e.message
         }
-        return Addition(nodes.map { it.target.last() }, warning)
+        return Addition(nodes.map { it.target.drop(destination.size).joinToString("/") }, warning)
     }
 
     private class OriginalRemovalException(path: List<String>, cause: Exception) :

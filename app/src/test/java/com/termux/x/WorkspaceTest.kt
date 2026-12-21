@@ -82,6 +82,35 @@ class WorkspaceTest {
         assertFalse(FileTypeFilter.isArchiveFileName("zip"))
     }
 
+    @Test fun noteNamesAreReservedWithinTheDestinationGroup() {
+        val original = file.copy(id = "X.txt", name = "X.txt")
+        val catalog = NoteFiles(listOf(original), emptyMap())
+        val work = catalog.Destinations("work", { "" }) {}
+        val first = work.reserve("X.txt")
+        assertEquals("X.txt", first.last())
+        assertNotEquals(notesRoot + "X.txt", first)
+        assertEquals(first, notePath(noteId(first)))
+        assertEquals("X（1）.txt", work.reserve("X.txt").last())
+        val ungrouped = catalog.Destinations("", { "work" }) {}
+        assertEquals("X.txt", ungrouped.reserve("X.txt").last())
+    }
+
+    @Test fun sameNameNotesKeepSeparateIdentitiesAndRegroupWithoutOverwriting() {
+        val original = file.copy(id = "X.txt", name = "X.txt")
+        val catalog = NoteFiles(listOf(original), mapOf("other" to listOf(original)))
+        val copy = catalog.files.last()
+        assertEquals(listOf("X.txt", "other/X.txt"), catalog.files.map { it.id })
+        fun groupOf(id: String) = if (id == original.id) "" else "work"
+        val ungrouped = catalog.Destinations("", ::groupOf) { error("不需要新目录") }
+        assertEquals(notesRoot + listOf("other", "X（1）.txt"), ungrouped.reserve(copy.name, copy))
+        val another = catalog.Destinations("another", ::groupOf) { error("不应移动文件") }
+        assertEquals(notePath(copy.id), another.reserve(copy.name, copy))
+        assertEquals("X（1）.txt", another.reserve(original.name, original).last())
+        val state = NotesStoreState(notes = catalog.files.map { NoteItem(it.id, it.name, groupOf(it.id)) })
+        assertEquals(2, state.filteredAndSortedNotes("X.txt").size)
+        assertEquals(copy.id, state.filteredAndSortedNotes("正文", contentMatches = setOf(copy.id)).single().id)
+    }
+
     @Test fun allIncludesUngroupedAndCustomGroupsInCountsAndSearch() {
         val work = NoteGroup("work", "工作")
         val personal = NoteItem("a", "a.txt")

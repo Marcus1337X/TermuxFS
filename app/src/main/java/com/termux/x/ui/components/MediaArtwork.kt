@@ -21,7 +21,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.termux.x.notesRoot
+import com.termux.x.notePath
 import com.termux.x.ui.model.*
 
 internal data class MediaEntry(
@@ -39,7 +39,7 @@ internal fun FileNode.mediaEntry(parent: List<String>): MediaEntry? {
 
 internal fun NoteItem.mediaEntry(): MediaEntry? {
     val kind = FileTypeFilter.mediaType(name) ?: return null
-    return MediaEntry(notesRoot + name, sizeBytes, modifiedAtMs, kind)
+    return MediaEntry(notePath(id), sizeBytes, modifiedAtMs, kind)
 }
 
 internal val LocalThumbnails = staticCompositionLocalOf<MediaThumbnails> { error("缺少缩略图加载器") }
@@ -95,10 +95,10 @@ internal fun MediaTile(entry: MediaEntry, name: AnnotatedString, detail: String,
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (group != null) NoteGroupLabel(group)
             Text(detail, fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (group != null) NoteGroupLabel(group, Modifier.widthIn(max = 52.dp))
         trailing()
     }
 }

@@ -30,10 +30,37 @@ class Library(private val prefs: SharedPreferences) {
     fun snapshot(files: List<FileNode>, group: String, sort: EntrySortOrder) = NotesStoreState(
         groups = names.keys().asSequence().map { NoteGroup(it, names.getString(it)) }.toList(),
         notes = files.map {
-            NoteItem(it.id, it.name, membership.optString(it.name), sizeBytes = it.sizeBytes, modifiedAtMs = it.modifiedAtMs)
+            NoteItem(it.id, it.name, groupOf(it.id), sizeBytes = it.sizeBytes, modifiedAtMs = it.modifiedAtMs)
         },
         selectedGroupId = group, sortOrder = sort
     )
+
+    private fun groupOf(id: String) = membership.optString(id)
+
+    internal fun destinations(storage: Storage, group: String) =
+        storage.noteFiles().Destinations(group, ::groupOf) { storage.create(notesRoot + it, true) }
+
+    internal fun renameNote(storage: Storage, node: FileNode, name: String) {
+        val target = destinations(storage, groupOf(node.id)).reserve(name, node)
+        storage.moveNote(node.id, target)
+        rename(node.id, noteId(target))
+    }
+
+    internal fun regroup(storage: Storage, ids: Set<String>, group: String) {
+        val catalog = storage.noteFiles()
+        val destination = catalog.Destinations(group, ::groupOf) { storage.create(notesRoot + it, true) }
+        for (note in catalog.files) {
+            if (note.id !in ids || groupOf(note.id) == group) continue
+            val target = destination.reserve(note.name, note)
+            if (target.last() == note.name) {
+                assign(listOf(note.id), group)
+            } else {
+                storage.moveNote(note.id, target)
+                membership.remove(note.id)
+                assign(listOf(noteId(target)), group)
+            }
+        }
+    }
 
     private fun commit() {
         prefs.edit().putString("groups", names.toString()).putString("membership", membership.toString()).apply()
@@ -44,7 +71,9 @@ class Library(private val prefs: SharedPreferences) {
         commit()
     }
 
-    fun removeGroup(id: String) {
+    fun removeGroup(storage: Storage, id: String) {
+        val members = membership.keys().asSequence().filter { groupOf(it) == id }.toSet()
+        if (members.isNotEmpty()) regroup(storage, members, NoteGroup.DEFAULT_ID)
         names.remove(id)
         membership.keys().asSequence().filter { membership.getString(it) == id }.toList().forEach { membership.remove(it) }
         commit()
@@ -58,7 +87,7 @@ class Library(private val prefs: SharedPreferences) {
         commit()
     }
 
-    fun rename(old: String, new: String) {
+    private fun rename(old: String, new: String) {
         val group = membership.remove(old)
         membership.put(new, group)
         commit()
@@ -154,7 +183,7 @@ fun Storage.searchContent(notes: List<NoteItem>, query: String, skippedContent: 
         currentCoroutineContext().ensureActive()
         if (note.name.contains(query, true)) continue
         try {
-            if (read(notesRoot + note.name).contains(query, true)) result.add(note.id)
+            if (read(notePath(note.id)).contains(query, true)) result.add(note.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

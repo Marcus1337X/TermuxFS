@@ -221,7 +221,7 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         try {
             entries = withContext(Dispatchers.IO) {
                 if (section != FileToolSection.SystemStorage && (path.isEmpty() || path == notesRoot || path == projectsRoot)) storage.initialize()
-                visibleEntries(path, storage.list(path))
+                if (editing) storage.noteFiles().files else visibleEntries(path, storage.list(path))
             }
             if (!editing) restoring.remove(section)
         } catch (e: CancellationException) {
@@ -266,8 +266,8 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                 val parent = file.dropLast(1)
                 val items = withContext(Dispatchers.IO) {
                     val nodes = storage.list(parent)
-                    val gallery = if (editing && parent == notesRoot) {
-                        val notes = library.snapshot(visibleEntries(parent, nodes), group, sort)
+                    val gallery = if (editing) {
+                        val notes = library.snapshot(storage.noteFiles().files, group, sort)
                         notes.filteredAndSortedNotes("").mapNotNull { it.mediaEntry() }
                     } else {
                         FileRules.sortNodes(nodes.filter(filter::matches), sort).mapNotNull { it.mediaEntry(parent) }
@@ -366,9 +366,10 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         if (editing) library.snapshot(entries, group, sort) else NotesStoreState()
     }
     fun noteAction(next: Panel, notes: List<NoteItem>) {
-        val names = notes.map { it.name }.toSet()
-        action(next, notesRoot, entries.filter { it.name in names })
+        val ids = notes.mapTo(hashSetOf()) { it.id }
+        action(next, notesRoot, entries.filter { it.id in ids })
     }
+    fun targetPath(item: FileNode) = if (source == notesRoot) notePath(item.id) else source + item.name
     var addTarget by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     fun startAdd() {
         val destination = ArrayList(path)
@@ -445,11 +446,14 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
         Panel.New -> if (editing) {
             CreateNoteSheet({}, dismiss) { name ->
                 dismiss()
-                lateinit var created: String
+                lateinit var created: List<String>
                 runIo({
-                    library.assign(listOf(created), group)
-                    onDocumentChange(Document(notesRoot + created, ""))
-                }) { created = storage.createNew(notesRoot, name, false) }
+                    library.assign(listOf(noteId(created)), group)
+                    onDocumentChange(Document(created, ""))
+                }) {
+                    created = library.destinations(storage, group).reserve(name)
+                    storage.create(created, false)
+                }
             }
         } else CreateFileEntryModal(path == projectsRoot, {}, dismiss) { name, type ->
             dismiss()
@@ -465,42 +469,41 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
             { library.nameGroup(it); revision++ },
             { id, name -> library.nameGroup(name, id); revision++ },
             { id, _ ->
-                library.removeGroup(id)
-                if (group == id) group = NoteGroup.DEFAULT_ID
-                revision++
+                runIo({
+                    if (group == id) group = NoteGroup.DEFAULT_ID
+                    message("已删除分组")
+                }) { library.removeGroup(storage, id) }
             }, {}, {}, dismiss
         )
         Panel.Assign -> MoveNotesGroupSheet(state.groups, targets.size, { id ->
-            library.assign(targets.map { it.name }, id)
-            selected = emptySet()
-            revision++
             dismiss()
+            runIo { library.regroup(storage, targets.mapTo(hashSetOf()) { it.id }, id) }
         }, dismiss)
         Panel.Rename -> FileRenameDialog(targets.single(), {}, dismiss) { name ->
             dismiss()
-            val old = targets.single().name
-            lateinit var actual: String
-            runIo({ if (source == notesRoot) library.rename(old, actual) }) {
-                actual = storage.rename(source + old, name)
+            val item = targets.single()
+            runIo {
+                if (source == notesRoot) library.renameNote(storage, item, name)
+                else storage.rename(source + item.name, name)
             }
         }
         Panel.Delete -> FileDeleteConfirmDialog(targets, null, dismiss) {
             dismiss()
             runIo {
                 for (item in targets) {
-                    storage.delete(source + item.name)
-                    if (source == notesRoot) library.assign(listOf(item.name), NoteGroup.DEFAULT_ID)
+                    storage.delete(targetPath(item))
+                    if (source == notesRoot) library.assign(listOf(item.id), NoteGroup.DEFAULT_ID)
                 }
             }
         }
         Panel.Properties -> CompositionLocalProvider(LocalThumbnails provides thumbnails) {
-            FilePropertiesSheet(targets.single(), source, onDismiss = dismiss)
+            FilePropertiesSheet(targets.single(), targetPath(targets.single()).dropLast(1), onDismiss = dismiss)
         }
         Panel.Archive, Panel.Extract -> {
-            val choose = FileRules.isProjectStorageRoot(source) || source == notesRoot
-            val siblings by produceState<Set<String>?>(null, source) {
+            val choose = FileRules.isProjectStorageRoot(source) || editing
+            val siblings by produceState<Set<String>?>(null, source, extract) {
                 try {
-                    value = if (choose) emptySet() else withContext(Dispatchers.IO) {
+                    value = if (extract || choose) emptySet() else withContext(Dispatchers.IO) {
                         storage.list(source).mapTo(hashSetOf()) { it.name }
                     }
                 } catch (e: CancellationException) {
@@ -542,8 +545,11 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                 onAdd = { paths, removeOriginals ->
                     val dest = checkNotNull(destination)
                     check(path == dest) { "目标目录已更改" }
-                    val result = withContext(Dispatchers.IO) { storage.add(paths, dest, removeOriginals) }
-                    if (dest == notesRoot) library.assign(result.names, group)
+                    val result = withContext(Dispatchers.IO) {
+                        val destinationForNote = if (editing) library.destinations(storage, group) else null
+                        storage.add(paths, dest, removeOriginals, destinationForNote)
+                    }
+                    if (editing) library.assign(result.ids, group)
                     revision++
                     dismiss()
                     message(result.warning ?: "已添加 ${paths.size} 项")
@@ -559,8 +565,8 @@ private fun Workspace(document: Document?, onDocumentChange: (Document?) -> Unit
                     runIo({ message(if (move) "已移动" else "已复制") }) {
                         val names = storage.namesAt(dest)
                         for (item in targets) {
-                            storage.transfer(source + item.name, dest, move, names)
-                            if (move && source == notesRoot) library.assign(listOf(item.name), NoteGroup.DEFAULT_ID)
+                            storage.transfer(targetPath(item), dest, move, names)
+                            if (move && source == notesRoot) library.assign(listOf(item.id), NoteGroup.DEFAULT_ID)
                         }
                     }
                 },
