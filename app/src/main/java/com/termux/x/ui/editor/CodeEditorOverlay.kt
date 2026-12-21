@@ -3,6 +3,8 @@ package com.termux.x.ui.editor
 import android.annotation.SuppressLint
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Typeface as AndroidTypeface
+import android.view.KeyEvent
+import android.view.inputmethod.InputConnectionWrapper
 import android.view.ViewGroup.LayoutParams
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -80,6 +82,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -100,15 +103,20 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
@@ -142,6 +150,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -154,6 +164,40 @@ internal data class EditorPosition(val offset: Int, val screenY: Float, val hori
 private data class ScrollAnchor(val offset: Int, val screenY: Float, val scrollAtCapture: Int? = null)
 
 private data class PreviewOrigin(val selection: TextRange, val x: Int, val y: Int)
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun EditorInput(
+    colors: TextSelectionColors,
+    onCut: () -> Unit,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val cut by rememberUpdatedState(onCut)
+    val interceptor = remember {
+        PlatformTextInputInterceptor { request, next ->
+            next.startInputMethod { info ->
+                object : InputConnectionWrapper(request.createInputConnection(info), false) {
+                    override fun performContextMenuAction(id: Int): Boolean {
+                        if (id != android.R.id.cut) return super.performContextMenuAction(id)
+                        cut()
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    InterceptPlatformTextInput(interceptor) {
+        CompositionLocalProvider(LocalTextSelectionColors provides colors) {
+            content(Modifier.onPreviewKeyEvent {
+                val event = it.nativeKeyEvent
+                val isCut = event.keyCode == KeyEvent.KEYCODE_CUT ||
+                    (event.keyCode == KeyEvent.KEYCODE_X && event.hasModifiers(KeyEvent.META_CTRL_ON))
+                if (isCut && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) cut()
+                isCut
+            })
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -178,6 +222,8 @@ internal fun CodeEditorOverlay(
         val cursor = (initialPosition?.cursor ?: 0).coerceIn(0, initialContent.length)
         mutableStateOf(TextFieldValue(text = initialContent, selection = TextRange(cursor)))
     }
+    var followEndFor by remember(documentId) { mutableStateOf<TextRange?>(null) }
+    val activeOffset = if (fieldValue.selection == followEndFor) fieldValue.selection.end else fieldValue.selection.start
     var foldedBlocks by remember(documentId) {
         mutableStateOf<Map<Int, List<String>>>(emptyMap())
     }
@@ -351,17 +397,9 @@ internal fun CodeEditorOverlay(
         lastLine + lastHidden
     }
 
-    val activeCursorPos by remember(fieldValue.text, fieldValue.selection.start, logicalLineStarts) {
-        derivedStateOf {
-            val offset = fieldValue.selection.start.coerceIn(0, fieldValue.text.length)
-            val line = logicalLineStarts.logicalLineAt(offset)
-            val col = (offset - logicalLineStarts[line]) + 1
-            line to col
-        }
-    }
-    val activeDisplayedLineIdx = activeCursorPos.first
+    val activeDisplayedLineIdx = logicalLineStarts.logicalLineAt(activeOffset)
     val activeRealLineNumber = realLineNumbers.getOrElse(activeDisplayedLineIdx) { activeDisplayedLineIdx + 1 }
-    val activeColumnNumber = activeCursorPos.second
+    val activeColumnNumber = activeOffset - logicalLineStarts[activeDisplayedLineIdx] + 1
 
     val foldableEndLines by remember(fieldValue.text, editorPrefs.codeFolding, editorPrefs.tabSize) {
         derivedStateOf {
@@ -473,6 +511,9 @@ internal fun CodeEditorOverlay(
             undoManager.recordChange(processed)
             docVersion++
         }
+        if (processed.selection != fieldValue.selection) {
+            followEndFor = processed.selection.takeIf { !it.collapsed && it.end != fieldValue.selection.end }
+        }
         fieldValue = processed
         syncUndoFlags()
     }
@@ -490,6 +531,39 @@ internal fun CodeEditorOverlay(
         docVersion++
         fieldValue = nextVal
         syncUndoFlags()
+    }
+
+    fun expandedOffset(value: Int): Int {
+        var result = value
+        for ((header, hidden) in foldedBlocks) {
+            val end = logicalLineStarts.getOrNull(header + 1)?.minus(1) ?: fieldValue.text.length
+            val start = end - EditorFoldEngine.FOLD_MARKER.length
+            if (value >= end) {
+                result += hidden.sumOf { it.length + 1 } - EditorFoldEngine.FOLD_MARKER.length
+            } else if (value > start) {
+                result -= value - start
+            }
+        }
+        return result
+    }
+
+    val clipboard = LocalClipboardManager.current
+    fun cutSelection() {
+        val selection = fieldValue.selection
+        if (selection.collapsed) return
+        val start = expandedOffset(selection.min)
+        val end = expandedOffset(selection.max)
+        if (start == end) return
+        val text = canonicalFullText()
+        try {
+            clipboard.setText(AnnotatedString(text.substring(start, end)))
+        } catch (e: RuntimeException) {
+            showToast("剪切失败")
+            return
+        }
+        foldedBlocks = emptyMap()
+        fieldValue = TextFieldValue(text, TextRange(start, end))
+        insertAtCursor("")
     }
 
     fun focusEditorAtEnd() {
@@ -519,6 +593,7 @@ internal fun CodeEditorOverlay(
         val wrapped = ((index % searchMatches.size) + searchMatches.size) % searchMatches.size
         activeMatchIndex = wrapped
         val range = searchMatches[wrapped]
+        followEndFor = null
         fieldValue = fieldValue.copy(selection = TextRange(range.first, range.last + 1))
         scrollToOffsetExact(range.first)
     }
@@ -737,14 +812,6 @@ internal fun CodeEditorOverlay(
         val scroll = previewOrigin?.y ?: verticalScroll.value
         val line = layout.getLineForVerticalPosition(scroll - topPaddingPx)
         val offset = window.transformedToOriginal(layout.getLineStart(line))
-        fun expandedOffset(value: Int): Int {
-            val number = logicalLineStarts.logicalLineAt(value)
-            var result = value
-            for ((header, hidden) in foldedBlocks) {
-                if (header < number) result += hidden.sumOf { it.length + 1 } - EditorFoldEngine.FOLD_MARKER.length
-            }
-            return result
-        }
         onPause(EditorPosition(
             expandedOffset(offset), layout.getLineTop(line) + topPaddingPx - scroll,
             previewOrigin?.x ?: horizontalScroll.value, expandedOffset(fieldValue.selection.start),
@@ -752,12 +819,12 @@ internal fun CodeEditorOverlay(
     }
 
     var restoringPosition by remember(documentId) { mutableStateOf(initialPosition != null) }
-    LaunchedEffect(fieldValue.selection.start, fieldValue.text) {
+    LaunchedEffect(activeOffset, fieldValue.text) {
         if (restoringPosition) {
             restoringPosition = false
             return@LaunchedEffect
         }
-        val cursor = fieldValue.selection.start
+        val cursor = activeOffset
         if (previewOrigin == null && cursor !in window.start..window.end && pendingScroll?.offset != cursor) {
             moveWindow(cursor, topMarginPx)
         }
@@ -797,29 +864,35 @@ internal fun CodeEditorOverlay(
         }
     }
 
-    LaunchedEffect(fieldValue.selection.start, settledImeOcclusionPx, bottomOverlayHeightPx, editorFocused) {
-        if (!editorFocused || fieldValue.selection.start !in window.start..window.end) return@LaunchedEffect
+    LaunchedEffect(activeOffset, settledImeOcclusionPx, bottomOverlayHeightPx, editorFocused) {
+        if (!editorFocused || previewOrigin != null) return@LaunchedEffect
+        if (activeOffset !in currentWindow.start..currentWindow.end) return@LaunchedEffect
+        val rect = snapshotFlow {
+            val visible = currentWindow
+            val layout = textLayoutResult
+            if (pendingScroll == null && layout != null && layout.layoutInput.text.length == visible.end - visible.start) {
+                layout.getCursorRect(visible.originalToTransformed(activeOffset))
+            } else null
+        }.filterNotNull().first()
+        val visibleHeight = bodyHeightPx - settledImeOcclusionPx - bottomOverlayHeightPx
+        if (visibleHeight <= 0) return@LaunchedEffect
 
-        delay(16L)
-        val layout = textLayoutResult ?: return@LaunchedEffect
-        if (layout.lineCount <= 0) return@LaunchedEffect
-        val viewportH = bodyHeightPx.toFloat()
-        if (viewportH <= 0f) return@LaunchedEffect
-        val usableVisibleH = (viewportH - settledImeOcclusionPx - bottomOverlayHeightPx).coerceAtLeast(88f)
-
-        val safePos = window.originalToTransformed(fieldValue.selection.start).coerceAtMost(layout.layoutInput.text.length)
-        val rect = runCatching { layout.getCursorRect(safePos) }.getOrNull() ?: return@LaunchedEffect
-        val caretTop = rect.top + topPaddingPx
-        val caretBottom = rect.bottom + topPaddingPx
-        val visibleTop = verticalScroll.value + topMarginPx
-        val visibleBottom = verticalScroll.value + usableVisibleH - bottomMarginPx
-        val maxScroll = verticalScroll.maxValue.coerceAtLeast(0)
-        if (caretTop < visibleTop) {
-            val dest = (caretTop - topMarginPx).roundToInt().coerceAtLeast(0)
-            verticalScroll.animateScrollTo(dest.coerceAtMost(maxScroll))
-        } else if (caretBottom > visibleBottom) {
-            val dest = (verticalScroll.value + (caretBottom - visibleBottom)).roundToInt()
-            verticalScroll.animateScrollTo(dest.coerceIn(0, maxScroll))
+        val top = rect.top + topPaddingPx - topMarginPx
+        val bottom = rect.bottom + topPaddingPx + bottomMarginPx
+        val y = verticalScroll.value
+        when {
+            top < y -> verticalScroll.scrollTo(top.roundToInt())
+            bottom > y + visibleHeight -> verticalScroll.scrollTo((bottom - visibleHeight).roundToInt())
+        }
+        if (!wordWrap && horizontalScroll.viewportSize > 0) {
+            val x = horizontalScroll.value
+            val width = horizontalScroll.viewportSize
+            val inset = with(density) { 6.dp.toPx() }
+            val right = rect.right + 2 * inset
+            when {
+                rect.left < x -> horizontalScroll.scrollTo(rect.left.roundToInt())
+                right > x + width -> horizontalScroll.scrollTo((right - width).roundToInt())
+            }
         }
     }
 
@@ -1075,11 +1148,11 @@ internal fun CodeEditorOverlay(
                                 backgroundColor = EditorColors.AccentBlue.copy(alpha = 0.30f),
                             )
                         }
-                        CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
+                        EditorInput(selectionColors, ::cutSelection) { inputModifier ->
                             BasicTextField(
                                 value = inputValue,
                                 onValueChange = ::applyTextChange,
-                                modifier = Modifier
+                                modifier = inputModifier
                                     .then(
                                         if (wordWrap) {
                                             Modifier
